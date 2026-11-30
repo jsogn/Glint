@@ -33,6 +33,34 @@ extension AppDelegate {
             !windowModel.generalPreferences.isMenuBarIconHidden
     }
 
+    func observeMenuTracking() {
+        let center = NotificationCenter.default
+        center.addObserver(
+            self,
+            selector: #selector(menuTrackingDidBegin(_:)),
+            name: NSMenu.didBeginTrackingNotification,
+            object: nil
+        )
+        center.addObserver(
+            self,
+            selector: #selector(menuTrackingDidEnd(_:)),
+            name: NSMenu.didEndTrackingNotification,
+            object: nil
+        )
+    }
+
+    @objc private func menuTrackingDidBegin(
+        _ notification: Notification
+    ) {
+        environment.monitoring.focusQueryGate.beginTracking()
+    }
+
+    @objc private func menuTrackingDidEnd(
+        _ notification: Notification
+    ) {
+        environment.monitoring.focusQueryGate.endTracking()
+    }
+
     func updateActivationPolicy() {
         let policy =
             windowModel.generalPreferences.applicationActivationPolicy

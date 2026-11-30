@@ -12,6 +12,7 @@ let monitoringLogger = Logger(
 public actor MonitoringController {
     let inputSource: any InputSourceReading
     let focus: any FocusReading
+    public nonisolated let focusQueryGate: FocusQueryGate
     let candidateReaders: any CandidateReaderRouting
     let hostAccessibilityActivator: any HostAccessibilityActivating
     let accessibilityIsTrusted: @Sendable () -> Bool
@@ -103,10 +104,12 @@ public actor MonitoringController {
         translationTextInserter: any TranslationTextInserting =
             SystemTranslationTextInserter(),
         ownProcessIdentifier: pid_t =
-            ProcessInfo.processInfo.processIdentifier
+            ProcessInfo.processInfo.processIdentifier,
+        focusQueryGate: FocusQueryGate = FocusQueryGate()
     ) {
         self.inputSource = inputSource
         self.focus = focus
+        self.focusQueryGate = focusQueryGate
         self.candidateReaders = candidateReaders
         self.hostAccessibilityActivator =
             hostAccessibilityActivator

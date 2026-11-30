@@ -95,13 +95,33 @@ extension MonitoringController {
     func focusGate(
         for source: ActiveInputSource
     ) -> TickGate<FocusSnapshot> {
+        guard !focusQueryGate.isTrackingMenu else {
+            invalidateCandidate(immediate: true)
+            return .poll(CandidatePollingPolicy.stableInterval)
+        }
+        guard
+            focus.focusedApplicationProcessIdentifier()
+                != ownProcessIdentifier
+        else {
+            invalidateCandidate(immediate: true)
+            emitStatus("已跳过 Glint 自身窗口")
+            return .poll(250_000_000)
+        }
+        let gate = focusQueryGate
+        let shouldAbortFocusQuery: @Sendable () -> Bool = {
+            gate.isTrackingMenu
+        }
         guard
             let snapshot = FocusResolutionPolicy.resolve(
-                direct: focus.snapshot(),
+                direct: focus.snapshot(
+                    shouldAbort: shouldAbortFocusQuery
+                ),
                 allowsProcessFallback:
                     candidateReaders.allowsProcessFallback(for: source),
                 fallback: {
-                    focus.processFallbackSnapshot()
+                    focus.processFallbackSnapshot(
+                        shouldAbort: shouldAbortFocusQuery
+                    )
                 }
             )
         else {

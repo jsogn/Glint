@@ -68,6 +68,122 @@ private struct StubFocus: FocusReading {
     }
 }
 
+private struct RecordingFocus: FocusReading {
+    private struct State: Sendable {
+        var focusedApplicationQueryCount = 0
+        var snapshotCallCount = 0
+        var fallbackCallCount = 0
+    }
+
+    let focusedApplicationPID: pid_t?
+    let snapshotValue: FocusSnapshot?
+    private let state = OSAllocatedUnfairLock(initialState: State())
+
+    func focusedApplicationProcessIdentifier() -> pid_t? {
+        state.withLock {
+            $0.focusedApplicationQueryCount += 1
+        }
+        return focusedApplicationPID
+    }
+
+    func snapshot() -> FocusSnapshot? {
+        state.withLock {
+            $0.snapshotCallCount += 1
+        }
+        return snapshotValue
+    }
+
+    func processFallbackSnapshot() -> FocusSnapshot? {
+        state.withLock {
+            $0.fallbackCallCount += 1
+        }
+        return nil
+    }
+
+    var focusedApplicationQueryCount: Int {
+        state.withLock { $0.focusedApplicationQueryCount }
+    }
+
+    var snapshotCallCount: Int {
+        state.withLock { $0.snapshotCallCount }
+    }
+
+    var fallbackCallCount: Int {
+        state.withLock { $0.fallbackCallCount }
+    }
+}
+
+private final class AbortingFocus: FocusReading, @unchecked Sendable {
+    private struct State: Sendable {
+        var snapshotCalls = 0
+        var abortableSnapshotCalls = 0
+        var abortableFallbackCalls = 0
+        var aborted = false
+    }
+
+    let gate: FocusQueryGate
+    private let state = OSAllocatedUnfairLock(initialState: State())
+
+    init(gate: FocusQueryGate) {
+        self.gate = gate
+    }
+
+    func snapshot() -> FocusSnapshot? {
+        state.withLock { $0.snapshotCalls += 1 }
+        return Self.snapshotValue
+    }
+
+    func snapshot(
+        shouldAbort: @Sendable () -> Bool
+    ) -> FocusSnapshot? {
+        state.withLock {
+            $0.abortableSnapshotCalls += 1
+        }
+        gate.beginTracking()
+        if shouldAbort() {
+            state.withLock { $0.aborted = true }
+            return nil
+        }
+        return Self.snapshotValue
+    }
+
+    func processFallbackSnapshot(
+        shouldAbort: @Sendable () -> Bool
+    ) -> FocusSnapshot? {
+        state.withLock {
+            $0.abortableFallbackCalls += 1
+        }
+        if shouldAbort() {
+            state.withLock { $0.aborted = true }
+        }
+        return nil
+    }
+
+    var snapshotCalls: Int {
+        state.withLock { $0.snapshotCalls }
+    }
+
+    var abortableSnapshotCalls: Int {
+        state.withLock { $0.abortableSnapshotCalls }
+    }
+
+    var abortableFallbackCalls: Int {
+        state.withLock { $0.abortableFallbackCalls }
+    }
+
+    var aborted: Bool {
+        state.withLock { $0.aborted }
+    }
+
+    private static let snapshotValue = FocusSnapshot(
+        caretRect: CGRect(x: 120, y: 160, width: 2, height: 20),
+        elementFrame: nil,
+        compositionState: .composing,
+        isEditableTextInput: true,
+        processIdentifier: 4242
+    )
+}
+
 private struct StubCandidates: AXCandidateReading {
     func snapshot(
         processIdentifier: pid_t?,
@@ -752,6 +868,196 @@ final class GlintMacTests: XCTestCase {
         XCTAssertTrue(
             activator.requestedProcessIdentifiers.isEmpty
         )
+    }
+
+    func testSkipsOwnFocusedApplicationBeforeFocusSnapshot()
+        async
+    {
+        let candidates = RecordingCandidates()
+        let focus = RecordingFocus(
+            focusedApplicationPID: 5151,
+            snapshotValue: FocusSnapshot(
+                caretRect: CGRect(
+                    x: 120,
+                    y: 160,
+                    width: 2,
+                    height: 20
+                ),
+                elementFrame: nil,
+                compositionState: .composing,
+                isEditableTextInput: true,
+                processIdentifier: 5151
+            )
+        )
+        let controller = MonitoringController(
+            router: SmartRouter(
+                dictionary: EmptyDictionary(),
+                translation: EmptyTranslation()
+            ),
+            inputSource: StubInputSource(active: true),
+            focus: focus,
+            candidateReaders: FixedCandidateReaderRouter(
+                sourceReader: candidates
+            ),
+            accessibilityIsTrusted: { true },
+            secureInputIsEnabled: { false },
+            ownProcessIdentifier: 5151
+        )
+
+        let interval = await controller.tick()
+
+        XCTAssertEqual(interval, 250_000_000)
+        XCTAssertEqual(focus.focusedApplicationQueryCount, 1)
+        XCTAssertEqual(focus.snapshotCallCount, 0)
+        XCTAssertEqual(focus.fallbackCallCount, 0)
+        XCTAssertTrue(candidates.requestedProcessIdentifiers.isEmpty)
+    }
+
+    func testOtherFocusedApplicationReadsFocusSnapshot()
+        async
+    {
+        let candidates = RecordingCandidates()
+        let focus = RecordingFocus(
+            focusedApplicationPID: 4242,
+            snapshotValue: FocusSnapshot(
+                caretRect: CGRect(
+                    x: 120,
+                    y: 160,
+                    width: 2,
+                    height: 20
+                ),
+                elementFrame: nil,
+                compositionState: .composing,
+                isEditableTextInput: true,
+                processIdentifier: 4242
+            )
+        )
+        let controller = MonitoringController(
+            router: SmartRouter(
+                dictionary: EmptyDictionary(),
+                translation: EmptyTranslation()
+            ),
+            inputSource: StubInputSource(active: true),
+            focus: focus,
+            candidateReaders: FixedCandidateReaderRouter(
+                sourceReader: candidates
+            ),
+            accessibilityIsTrusted: { true },
+            secureInputIsEnabled: { false },
+            ownProcessIdentifier: 5151
+        )
+
+        let interval = await controller.tick()
+
+        XCTAssertEqual(interval, 60_000_000)
+        XCTAssertEqual(focus.focusedApplicationQueryCount, 1)
+        XCTAssertEqual(focus.snapshotCallCount, 1)
+        XCTAssertEqual(focus.fallbackCallCount, 0)
+        XCTAssertEqual(
+            candidates.requestedProcessIdentifiers,
+            [4242]
+        )
+    }
+
+    func testMenuTrackingSkipsAllFocusReads() async {
+        let gate = FocusQueryGate()
+        let candidates = RecordingCandidates()
+        let focus = RecordingFocus(
+            focusedApplicationPID: 4242,
+            snapshotValue: FocusSnapshot(
+                caretRect: CGRect(
+                    x: 120,
+                    y: 160,
+                    width: 2,
+                    height: 20
+                ),
+                elementFrame: nil,
+                compositionState: .composing,
+                isEditableTextInput: true,
+                processIdentifier: 4242
+            )
+        )
+        let controller = MonitoringController(
+            router: SmartRouter(
+                dictionary: EmptyDictionary(),
+                translation: EmptyTranslation()
+            ),
+            inputSource: StubInputSource(active: true),
+            focus: focus,
+            candidateReaders: FixedCandidateReaderRouter(
+                sourceReader: candidates
+            ),
+            accessibilityIsTrusted: { true },
+            secureInputIsEnabled: { false },
+            ownProcessIdentifier: 5151,
+            focusQueryGate: gate
+        )
+
+        gate.beginTracking()
+        let pausedInterval = await controller.tick()
+
+        XCTAssertEqual(
+            pausedInterval,
+            CandidatePollingPolicy.stableInterval
+        )
+        XCTAssertEqual(focus.focusedApplicationQueryCount, 0)
+        XCTAssertEqual(focus.snapshotCallCount, 0)
+        XCTAssertEqual(focus.fallbackCallCount, 0)
+        XCTAssertTrue(candidates.requestedProcessIdentifiers.isEmpty)
+
+        gate.endTracking()
+        let resumedInterval = await controller.tick()
+
+        XCTAssertEqual(resumedInterval, 60_000_000)
+        XCTAssertEqual(focus.focusedApplicationQueryCount, 1)
+        XCTAssertEqual(focus.snapshotCallCount, 1)
+        XCTAssertEqual(focus.fallbackCallCount, 0)
+        XCTAssertEqual(
+            candidates.requestedProcessIdentifiers,
+            [4242]
+        )
+    }
+
+    func testFocusReadsAbortWhenMenuTrackingStartsMidQuery() async {
+        let gate = FocusQueryGate()
+        let candidates = RecordingCandidates()
+        let focus = AbortingFocus(gate: gate)
+        let controller = MonitoringController(
+            router: SmartRouter(
+                dictionary: EmptyDictionary(),
+                translation: EmptyTranslation()
+            ),
+            inputSource: StubInputSource(active: true),
+            focus: focus,
+            candidateReaders: FixedCandidateReaderRouter(
+                sourceReader: candidates
+            ),
+            accessibilityIsTrusted: { true },
+            secureInputIsEnabled: { false },
+            ownProcessIdentifier: 5151,
+            focusQueryGate: gate
+        )
+
+        let interval = await controller.tick()
+
+        XCTAssertEqual(interval, 60_000_000)
+        XCTAssertEqual(focus.snapshotCalls, 0)
+        XCTAssertEqual(focus.abortableSnapshotCalls, 1)
+        XCTAssertEqual(focus.abortableFallbackCalls, 1)
+        XCTAssertTrue(focus.aborted)
+        XCTAssertTrue(candidates.requestedProcessIdentifiers.isEmpty)
+    }
+
+    func testFocusMonitorStopsBeforeAXQueryWhenAborted() {
+        let didCheckAbort = OSAllocatedUnfairLock(initialState: false)
+
+        let snapshot = FocusMonitor().snapshot {
+            didCheckAbort.withLock { $0 = true }
+            return true
+        }
+
+        XCTAssertTrue(didCheckAbort.withLock { $0 })
+        XCTAssertNil(snapshot)
     }
 
     func testCandidateReaderRejectsOwnProcess() {
@@ -3344,6 +3650,21 @@ final class FocusResolutionPolicyTests: XCTestCase {
         processIdentifier: 22,
         usesProcessFallback: true
     )
+}
+
+final class FocusQueryGateTests: XCTestCase {
+    func testNestedMenuTrackingKeepsFocusQueriesPaused() {
+        let gate = FocusQueryGate()
+
+        XCTAssertFalse(gate.isTrackingMenu)
+        gate.beginTracking()
+        XCTAssertTrue(gate.isTrackingMenu)
+        gate.beginTracking()
+        gate.endTracking()
+        XCTAssertTrue(gate.isTrackingMenu)
+        gate.endTracking()
+        XCTAssertFalse(gate.isTrackingMenu)
+    }
 }
 
 final class HostAccessibilityModeTests: XCTestCase {

@@ -223,6 +223,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         configureWindowModel()
         observeInputSourceChanges()
         observeSystemSettingsTermination()
+        observeMenuTracking()
         refreshActiveInputMethodName()
         setupMainMenu()
         setupStatusItem()
@@ -339,6 +340,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 systemSettingsTerminationObserver
             )
         }
+        NotificationCenter.default.removeObserver(
+            self,
+            name: NSMenu.didBeginTrackingNotification,
+            object: nil
+        )
+        NotificationCenter.default.removeObserver(
+            self,
+            name: NSMenu.didEndTrackingNotification,
+            object: nil
+        )
         stopMonitoring()
     }
 

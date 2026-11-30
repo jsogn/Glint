@@ -330,7 +330,11 @@ GlintCore
   输入法组合结束，再复查目标并发送 Unicode，不使用剪贴板。
   插入失败会恢复当前候选的快捷键，offer 已变化时不会恢复旧快捷键。
 - 主窗口和 HUD 都通过 `AppEnvironment` 获取状态，不互相直接调用。
-- 监控、候选 reader 和 HUD 均跳过 Glint 自身 PID。
+- 监控、候选 reader 和 HUD 均跳过 Glint 自身 PID。焦点监控在读取
+  system-wide focused UI element 前先检查 `AXFocusedApplication` 的 PID，
+  自身应用直接结束本轮查询，不在后台访问 Glint 的 AppKit/SwiftUI
+  辅助功能树。Glint 菜单开始跟踪后，同步 gate 会暂停所有焦点 AX 查询，
+  菜单结束后恢复，避免菜单事件循环与后台自身辅助功能读取并发。
 
 候选 reader 输出 `AXCandidateGeometry`，区分横向锚点和纵向边界来自 `window`、
 `list`、`item` 还是 `text`。输入法专属视觉校准由 reader 完成，HUD 只消费最终

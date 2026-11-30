@@ -106,12 +106,36 @@ public struct FocusMonitor: Sendable {
         IsSecureEventInputEnabled()
     }
 
-    public func snapshot() -> FocusSnapshot? {
+    public func focusedApplicationProcessIdentifier() -> pid_t? {
         let system = AXUIElementCreateSystemWide()
         AXUIElementSetMessagingTimeout(system, 0.25)
+        return Self.focusedApplicationProcessIdentifier(from: system)
+    }
+
+    public func snapshot() -> FocusSnapshot? {
+        snapshot(shouldAbort: { false })
+    }
+
+    public func snapshot(
+        shouldAbort: @Sendable () -> Bool
+    ) -> FocusSnapshot? {
+        guard !shouldAbort() else { return nil }
+        let system = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(system, 0.25)
+        let ownProcessIdentifier =
+            ProcessInfo.processInfo.processIdentifier
+        guard !shouldAbort() else { return nil }
+        guard
+            Self.focusedApplicationProcessIdentifier(from: system)
+                != ownProcessIdentifier
+        else {
+            return nil
+        }
+        guard !shouldAbort() else { return nil }
         guard let focused = Self.axAttribute(system, kAXFocusedUIElementAttribute) else {
             return nil
         }
+        guard !shouldAbort() else { return nil }
         guard let element = AXValueReader.element(focused) else {
             return nil
         }
@@ -120,6 +144,10 @@ public struct FocusMonitor: Sendable {
         if AXUIElementGetPid(element, &processIdentifier) != .success {
             processIdentifier = 0
         }
+        guard processIdentifier != ownProcessIdentifier else {
+            return nil
+        }
+        guard !shouldAbort() else { return nil }
         let selectedRange = Self.selectedRange(of: element)
         let markedRange = Self.markedRange(of: element)
         let compositionState = Self.compositionState(for: markedRange)
@@ -133,7 +161,9 @@ public struct FocusMonitor: Sendable {
             selectedRange,
             markedRange: markedRange
         )
+        guard !shouldAbort() else { return nil }
         let frame = Self.elementFrame(of: element)
+        guard !shouldAbort() else { return nil }
         let caret =
             hasTextSelection
             ? nil
@@ -163,31 +193,34 @@ public struct FocusMonitor: Sendable {
     }
 
     public func processFallbackSnapshot() -> FocusSnapshot? {
+        processFallbackSnapshot(shouldAbort: { false })
+    }
+
+    public func processFallbackSnapshot(
+        shouldAbort: @Sendable () -> Bool
+    ) -> FocusSnapshot? {
+        guard !shouldAbort() else { return nil }
         let system = AXUIElementCreateSystemWide()
         AXUIElementSetMessagingTimeout(system, 0.25)
+        let ownProcessIdentifier =
+            ProcessInfo.processInfo.processIdentifier
         let processIdentifier: pid_t?
-        if let focusedApplication = Self.axAttribute(
-            system,
-            kAXFocusedApplicationAttribute
-        ),
-            let application = AXValueReader.element(focusedApplication)
+        guard !shouldAbort() else { return nil }
+        if let focusedApplicationPID =
+            Self.focusedApplicationProcessIdentifier(from: system)
         {
-            var pid: pid_t = 0
-            if AXUIElementGetPid(application, &pid) == .success,
-                pid > 0
-            {
-                processIdentifier = pid
-            } else {
-                processIdentifier =
-                    NSWorkspace.shared.frontmostApplication?
-                    .processIdentifier
-            }
+            processIdentifier = focusedApplicationPID
         } else {
             processIdentifier =
                 NSWorkspace.shared.frontmostApplication?
                 .processIdentifier
         }
-        guard let processIdentifier else { return nil }
+        guard !shouldAbort() else { return nil }
+        guard let processIdentifier,
+            processIdentifier != ownProcessIdentifier
+        else {
+            return nil
+        }
         return FocusSnapshot(
             caretRect: nil,
             elementFrame: nil,
@@ -196,6 +229,31 @@ public struct FocusMonitor: Sendable {
             processIdentifier: processIdentifier,
             usesProcessFallback: true
         )
+    }
+
+    private static func focusedApplicationProcessIdentifier(
+        from system: AXUIElement
+    ) -> pid_t? {
+        guard
+            let focusedApplication = axAttribute(
+                system,
+                kAXFocusedApplicationAttribute
+            ),
+            let application = AXValueReader.element(
+                focusedApplication
+            )
+        else {
+            return nil
+        }
+        var processIdentifier: pid_t = 0
+        guard
+            AXUIElementGetPid(application, &processIdentifier)
+                == .success,
+            processIdentifier > 0
+        else {
+            return nil
+        }
+        return processIdentifier
     }
 
     private static func axAttribute(_ element: AXUIElement, _ name: String) -> Any? {
