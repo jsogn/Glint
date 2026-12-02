@@ -261,6 +261,51 @@ final class SystemTranslationCoordinatorTests: XCTestCase {
         await hostTask.value
     }
 
+    func testDeactivateSessionClearsConfigurationAndAllowsReactivation()
+        async
+    {
+        let availability = LockedAvailability(.installed)
+        let driver = FakeSystemTranslationDriver()
+        let coordinator = SystemTranslationCoordinator(
+            availabilityProvider: {
+                availability.value
+            }
+        )
+        let hostTask = Task {
+            await coordinator.run(driver: driver)
+        }
+        await Task.yield()
+
+        let prepared = await coordinator
+            .prepareInstalledSessionIfAvailable()
+        XCTAssertTrue(prepared)
+        XCTAssertNotNil(coordinator.configuration)
+        let generation = coordinator.currentSessionGeneration
+
+        coordinator.deactivateSession()
+
+        XCTAssertNil(coordinator.configuration)
+        XCTAssertGreaterThan(
+            coordinator.currentSessionGeneration,
+            generation
+        )
+        await hostTask.value
+
+        let reactivatedDriver = FakeSystemTranslationDriver()
+        let reactivatedHostTask = Task {
+            await coordinator.run(driver: reactivatedDriver)
+        }
+        await Task.yield()
+        let reactivated = await coordinator
+            .prepareInstalledSessionIfAvailable()
+
+        XCTAssertTrue(reactivated)
+        XCTAssertNotNil(coordinator.configuration)
+
+        coordinator.shutdown()
+        await reactivatedHostTask.value
+    }
+
     func testReturnedPromptWithoutInstalledPackPublishesAvailable()
         async throws
     {

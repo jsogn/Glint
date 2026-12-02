@@ -445,10 +445,15 @@ public final class SystemTranslationCoordinator: ObservableObject {
     }
 
     public func shutdown() {
+        clearBackgroundInstallation()
+        deactivateSession()
+    }
+
+    public func deactivateSession() {
         shouldStop = true
         sessionGeneration &+= 1
         stopAvailabilityMonitoring()
-        clearBackgroundInstallation()
+        driver = nil
         configuration = nil
         signalIdleLoop()
         failDriverWaiters()

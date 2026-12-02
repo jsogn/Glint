@@ -112,6 +112,8 @@ Glint/
   `system-apple-translation` 参与现有 `TranslationEngine` 路由。
 - 系统翻译会话方向来自显式 `TranslationDirection`，切换方向会使旧会话和旧请求失效；
   旧配置保留并失效后再创建新配置，确保 `translationTask` 宿主重新挂载。
+- 切换到非系统翻译模型时必须停用系统翻译会话并清除旧配置，避免空闲的
+  `translationTask` 继续占用系统资源或触发无关的后台索引活动。
 - 用户发起“安装语言包”时，同一方向、准备代次的并发请求合并，不得重建翻译会话；
   准备调用返回 supported 后立即公开 `available`，不得把系统下载窗口关闭推断为
   `.installing`。Apple 的 `supported` 同时覆盖未下载、下载中和取消后未完成，

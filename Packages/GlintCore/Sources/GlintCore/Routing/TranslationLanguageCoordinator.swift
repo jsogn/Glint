@@ -21,6 +21,8 @@ public protocol SystemTranslationLanguageProviding {
     func prepareInstalledSessionIfAvailable(
         for direction: TranslationDirection
     ) async -> Bool
+
+    func deactivateSession()
 }
 
 @MainActor
@@ -178,6 +180,8 @@ public final class TranslationLanguageCoordinator {
             guard transaction == generation else {
                 return .superseded
             }
+        } else {
+            system.deactivateSession()
         }
 
         if let error = await languageRuntime.prepare(

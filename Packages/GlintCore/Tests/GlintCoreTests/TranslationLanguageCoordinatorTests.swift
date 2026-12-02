@@ -41,6 +41,36 @@ final class TranslationLanguageCoordinatorTests: XCTestCase {
         XCTAssertEqual(harness.resumeCalls, 0)
     }
 
+    func testSelectingLocalModelDeactivatesSystemTranslationSession()
+        async
+    {
+        let harness = CoordinatorHarness()
+        harness.system.availabilityValue = .installed
+
+        let readiness = await harness.coordinator.selectModel(
+            "local-model",
+            for: .english
+        )
+
+        XCTAssertEqual(readiness, .ready(.english))
+        XCTAssertEqual(harness.system.deactivateCalls, 1)
+    }
+
+    func testSelectingAppleModelKeepsSystemTranslationSession()
+        async
+    {
+        let harness = CoordinatorHarness()
+        harness.system.availabilityValue = .installed
+
+        let readiness = await harness.coordinator.selectModel(
+            SystemTranslationModel.appleTranslationID,
+            for: .english
+        )
+
+        XCTAssertEqual(readiness, .ready(.english))
+        XCTAssertEqual(harness.system.deactivateCalls, 0)
+    }
+
     func testRetryAfterLanguagePackInstallationRestoresPendingMonitoring()
         async
     {
@@ -303,6 +333,7 @@ private final class StubSystemTranslationProvider:
     var refreshDirections: [TranslationDirection] = []
     var activeDirection: TranslationDirection?
     var delayedRefreshDirection: TranslationDirection?
+    var deactivateCalls = 0
     private var delayedPrepareStarted: CheckedContinuation<Void, Never>?
     private var delayedPrepareRelease: CheckedContinuation<Void, Never>?
     private var delayedRefreshStarted: CheckedContinuation<Void, Never>?
@@ -340,6 +371,10 @@ private final class StubSystemTranslationProvider:
             }
         }
         return availabilityValue?.canSelect == true
+    }
+
+    func deactivateSession() {
+        deactivateCalls += 1
     }
 
     func waitUntilDelayedPrepareStarts() async {

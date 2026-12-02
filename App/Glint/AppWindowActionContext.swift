@@ -100,11 +100,24 @@ final class AppWindowActionContext {
                     else {
                         return "翻译运行时不可用"
                     }
+                    let direction = TranslationDirection(
+                        target: windowModel.translationTarget
+                    )
+                    if modelID == SystemTranslationModel.appleTranslationID {
+                        await self.environment.systemTranslationCoordinator
+                            .refreshAvailability(for: direction)
+                        _ = await self.environment
+                            .systemTranslationCoordinator
+                            .prepareInstalledSessionIfAvailable(
+                                for: direction
+                            )
+                    } else {
+                        self.environment.systemTranslationCoordinator
+                            .deactivateSession()
+                    }
                     return await self.environment.translationRuntime.prepare(
                         modelID: modelID,
-                        direction: TranslationDirection(
-                            target: windowModel.translationTarget
-                        )
+                        direction: direction
                     )
                 },
                 validateModel: { [weak self] modelID in
