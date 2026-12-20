@@ -276,7 +276,8 @@ final class SystemTranslationCoordinatorTests: XCTestCase {
         }
         await Task.yield()
 
-        let prepared = await coordinator
+        let prepared =
+            await coordinator
             .prepareInstalledSessionIfAvailable()
         XCTAssertTrue(prepared)
         XCTAssertNotNil(coordinator.configuration)
@@ -296,7 +297,8 @@ final class SystemTranslationCoordinatorTests: XCTestCase {
             await coordinator.run(driver: reactivatedDriver)
         }
         await Task.yield()
-        let reactivated = await coordinator
+        let reactivated =
+            await coordinator
             .prepareInstalledSessionIfAvailable()
 
         XCTAssertTrue(reactivated)
