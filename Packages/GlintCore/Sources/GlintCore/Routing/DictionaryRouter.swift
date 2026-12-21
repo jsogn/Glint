@@ -1,7 +1,7 @@
 import Foundation
 
 /// How a dictionary source participates in the lookup chain.
-public enum DictionaryRouteRole: Sendable, Equatable {
+public enum DictionaryRouteRole: String, Codable, Sendable, Equatable {
     /// Trusted sources are merged; a match prevents all fallback lookups.
     case authoritative
     /// Sources are tried by priority until one returns a result.
@@ -40,8 +40,18 @@ public struct DictionaryRouter: DictionaryEngine {
         routes: [DictionaryRoute],
         blocked: Set<String> = DictionaryPolicy.blockedTerms
     ) {
-        self.routes = routes.sorted { $0.priority < $1.priority }
+        self.routes = routes.sorted {
+            $0.priority == $1.priority ? $0.id < $1.id : $0.priority < $1.priority
+        }
         self.blocked = blocked
+    }
+
+    public var supportedTargets: Set<TranslationTarget> {
+        Set(routes.flatMap { $0.directions.map(\.target) })
+    }
+
+    public func supports(_ direction: TranslationDirection) async -> Bool {
+        routes.contains { $0.directions.contains(direction) }
     }
 
     public func lookup(
@@ -95,11 +105,16 @@ public struct DictionaryRouter: DictionaryEngine {
             return []
         }
         let routeBoost = max(0, 0.2 - Double(route.priority) * 0.02)
+        let target = request.direction.target
         return result.options.flatMap { option in
-            let surfaces = DictionarySurface.split(option.text)
-                .filter(DictionarySurface.isDisplayable)
+            let surfaces = DictionarySurface.split(
+                option.text,
+                target: target
+            ).filter {
+                DictionarySurface.isDisplayable($0, target: target)
+            }
             let partsOfSpeech =
-                surfaces.count == 1
+                target.supportsPartsOfSpeech && surfaces.count == 1
                 ? option.partsOfSpeech
                 : []
 
@@ -110,7 +125,7 @@ public struct DictionaryRouter: DictionaryEngine {
                     TranslationOption(
                         text: surface,
                         score: option.score + routeBoost
-                            - DictionarySurface.penalty(for: surface)
+                            - DictionarySurface.penalty(for: surface, target: target)
                             - Double(index) * 0.01,
                         partsOfSpeech: partsOfSpeech
                     )

@@ -72,7 +72,7 @@ final class AppEnvironment {
                             promptProfile: manifest.promptProfile
                                 ?? .inferred(from: modelID)
                         ),
-                        supportedDirections: Self.directions(for: manifest)
+                        supportedDirections: manifest.supportedDirections
                     )
                 default:
                     return nil
@@ -97,7 +97,7 @@ final class AppEnvironment {
                         promptProfile: manifest.promptProfile
                             ?? .inferred(from: modelID)
                     ),
-                    supportedDirections: Self.directions(for: manifest)
+                    supportedDirections: manifest.supportedDirections
                 )
             case "ctranslate2-data":
                 guard
@@ -109,7 +109,7 @@ final class AppEnvironment {
                 return ResolvedTranslationModel(
                     modelID: modelID,
                     storage: .ctranslate2(directory: directory),
-                    supportedDirections: Self.directions(for: manifest)
+                    supportedDirections: manifest.supportedDirections
                 )
             default:
                 return nil
@@ -192,17 +192,7 @@ final class AppEnvironment {
         RimeSupportPaths.defaultSupportDirectory
     }
 
-    private nonisolated static func directions(
-        for manifest: PluginManifest
-    ) -> Set<TranslationDirection> {
-        Set(
-            manifest.availableTranslationTargets.map {
-                TranslationDirection(target: $0)
-            }
-        )
-    }
-
-    func refreshDictionaryRoutes() async {
+    func refreshDictionaryRoutes() async -> Set<TranslationTarget> {
         await dictionary.reload()
     }
 

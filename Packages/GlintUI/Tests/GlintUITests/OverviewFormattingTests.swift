@@ -8,7 +8,8 @@ final class OverviewFormattingTests: XCTestCase {
         let japanese = OverviewFormatting.statusSteps(
             target: .japanese,
             mode: .dictionaryFirst,
-            modelName: "Apple 翻译"
+            modelName: "Apple 翻译",
+            hasDictionary: false
         )
         XCTAssertEqual(
             japanese.map(\.title),
@@ -20,7 +21,8 @@ final class OverviewFormattingTests: XCTestCase {
         let english = OverviewFormatting.statusSteps(
             target: .english,
             mode: .smartFusion,
-            modelName: "Apple 翻译"
+            modelName: "Apple 翻译",
+            hasDictionary: true
         )
         XCTAssertEqual(english[2].value, "智能融合")
     }
@@ -148,6 +150,28 @@ final class OverviewFormattingTests: XCTestCase {
                 maximumTranslationCount: 4
             ),
             "在“通用配置”中设置译文快捷键"
+        )
+    }
+}
+
+extension OverviewFormattingTests {
+    func testConfiguredFrenchDictionaryAppearsWithoutLanguageSpecificRules() {
+        XCTAssertEqual(
+            OverviewFormatting.translationSources(target: .french, hasDictionary: true),
+            "模型 + 法语词典"
+        )
+        let steps = OverviewFormatting.statusSteps(
+            target: .french, mode: .dictionaryFirst, modelName: "Apple 翻译",
+            hasDictionary: true
+        )
+        XCTAssertEqual(steps[2].value, TranslationMode.dictionaryFirst.title)
+        XCTAssertEqual(
+            OverviewFormatting.translationSources(target: .spanish, hasDictionary: false),
+            "模型翻译"
+        )
+        XCTAssertEqual(
+            OverviewFormatting.translationSources(target: .english, hasDictionary: true),
+            "模型 + 英文词典"
         )
     }
 }

@@ -591,10 +591,16 @@ final class GlintMacTests: XCTestCase {
         XCTAssertEqual(presentations.first?.translation, sentence)
     }
 
-    func testJapaneseNeverPrefetchesDictionary() {
+    func testModelOnlyTargetSkipsPrefetchAndDisplaysOneResult() {
+        XCTAssertEqual(
+            CandidateTranslationPipeline.displayOptionLimit(
+                for: .selected, maximumTranslationCount: 4, hasDictionary: false
+            ),
+            1
+        )
         XCTAssertFalse(
             MonitoringController.shouldPrefetchDictionary(
-                target: .japanese,
+                hasDictionary: false,
                 mode: .dictionaryFirst,
                 scope: .selected
             )
@@ -1251,7 +1257,7 @@ final class GlintMacTests: XCTestCase {
             displayOptionLimit: CandidateTranslationPipeline.displayOptionLimit(
                 for: .row,
                 maximumTranslationCount: 4,
-                target: .english
+                hasDictionary: true
             )
         )
 
@@ -1292,42 +1298,42 @@ final class GlintMacTests: XCTestCase {
     func testPrefetchDictionaryDependsOnModeAndScope() {
         XCTAssertTrue(
             MonitoringController.shouldPrefetchDictionary(
-                target: .english,
+                hasDictionary: true,
                 mode: .smartFusion,
                 scope: .row
             )
         )
         XCTAssertTrue(
             MonitoringController.shouldPrefetchDictionary(
-                target: .english,
+                hasDictionary: true,
                 mode: .smartFusion,
                 scope: .selected
             )
         )
         XCTAssertTrue(
             MonitoringController.shouldPrefetchDictionary(
-                target: .english,
+                hasDictionary: true,
                 mode: .dictionaryFirst,
                 scope: .row
             )
         )
         XCTAssertTrue(
             MonitoringController.shouldPrefetchDictionary(
-                target: .english,
+                hasDictionary: true,
                 mode: .dictionaryFirst,
                 scope: .selected
             )
         )
         XCTAssertTrue(
             MonitoringController.shouldPrefetchDictionary(
-                target: .english,
+                hasDictionary: true,
                 mode: .modelFirst,
                 scope: .selected
             )
         )
         XCTAssertFalse(
             MonitoringController.shouldPrefetchDictionary(
-                target: .english,
+                hasDictionary: true,
                 mode: .modelFirst,
                 scope: .row
             )
@@ -1366,7 +1372,7 @@ final class GlintMacTests: XCTestCase {
             CandidateTranslationPipeline.displayOptionLimit(
                 for: .selected,
                 maximumTranslationCount: 4,
-                target: .english
+                hasDictionary: true
             ),
             4
         )
@@ -1374,7 +1380,7 @@ final class GlintMacTests: XCTestCase {
             CandidateTranslationPipeline.displayOptionLimit(
                 for: .selected,
                 maximumTranslationCount: 0,
-                target: .english
+                hasDictionary: true
             ),
             1
         )
@@ -1382,7 +1388,7 @@ final class GlintMacTests: XCTestCase {
             CandidateTranslationPipeline.displayOptionLimit(
                 for: .selected,
                 maximumTranslationCount: 12,
-                target: .english
+                hasDictionary: true
             ),
             9
         )
@@ -1405,7 +1411,7 @@ final class GlintMacTests: XCTestCase {
             displayOptionLimit: CandidateTranslationPipeline.displayOptionLimit(
                 for: .selected,
                 maximumTranslationCount: 4,
-                target: .english
+                hasDictionary: true
             )
         )
 

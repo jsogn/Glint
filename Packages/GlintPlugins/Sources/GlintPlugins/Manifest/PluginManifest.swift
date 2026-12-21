@@ -60,10 +60,17 @@ public struct PluginManifest: Codable, Sendable, Equatable {
     public let sourceChecksum: String?
     public let coreUpdateKind: CoreDictionaryUpdateKind?
     public let promptProfile: TranslationPromptProfile?
-    public let translationTargets: [TranslationTarget]?
+    public private(set) var translationTargets: [TranslationTarget]?
+    public private(set) var role: DictionaryRouteRole?
+    public private(set) var priority: Int?
 
     public var availableTranslationTargets: [TranslationTarget] {
-        translationTargets ?? TranslationTarget.allCases
+        // Legacy dictionaries were English-only. Unrestricted models support every target.
+        translationTargets ?? (type == .dictionary ? [.english] : TranslationTarget.allCases)
+    }
+
+    public var supportedDirections: Set<TranslationDirection> {
+        Set(availableTranslationTargets.map { TranslationDirection(target: $0) })
     }
 
     public init(
@@ -85,7 +92,9 @@ public struct PluginManifest: Codable, Sendable, Equatable {
         sourceChecksum: String? = nil,
         coreUpdateKind: CoreDictionaryUpdateKind? = nil,
         promptProfile: TranslationPromptProfile? = nil,
-        translationTargets: [TranslationTarget]? = nil
+        translationTargets: [TranslationTarget]? = nil,
+        role: DictionaryRouteRole? = nil,
+        priority: Int? = nil
     ) {
         self.id = id
         self.type = type
@@ -106,6 +115,27 @@ public struct PluginManifest: Codable, Sendable, Equatable {
         self.coreUpdateKind = coreUpdateKind
         self.promptProfile = promptProfile
         self.translationTargets = translationTargets
+        self.role = role
+        self.priority = priority
+    }
+
+    // Keep the catalog's package metadata. Only dictionary routing can come from either manifest.
+    func resolvingDictionaryRouting(from embedded: Self) throws -> Self {
+        guard type == .dictionary else { return self }
+        guard
+            translationTargets == nil || embedded.translationTargets == nil
+                || supportedDirections == embedded.supportedDirections,
+            role == nil || embedded.role == nil || role == embedded.role,
+            priority == nil || embedded.priority == nil || priority == embedded.priority
+        else {
+            throw PluginCatalogError.manifestMismatch
+        }
+
+        var resolved = self
+        resolved.translationTargets = translationTargets ?? embedded.translationTargets
+        resolved.role = role ?? embedded.role
+        resolved.priority = priority ?? embedded.priority
+        return resolved
     }
 
     public static func load(from directory: URL) throws -> PluginManifest {

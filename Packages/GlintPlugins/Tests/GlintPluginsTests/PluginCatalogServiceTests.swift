@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import GlintCore
 import XCTest
 @testable import GlintPlugins
 
@@ -96,67 +97,42 @@ final class PluginCatalogServiceTests: XCTestCase {
         )
     }
 
-    func testFetchInstallAndUninstallLocalCatalogPlugin() async throws {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("GlintPluginCatalogTests-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: root) }
-        try FileManager.default.createDirectory(
-            at: root,
-            withIntermediateDirectories: true
-        )
-
+    private func dictionaryArchive(in root: URL) throws -> URL {
         let source = root.appendingPathComponent("source", isDirectory: true)
-        try FileManager.default.createDirectory(
-            at: source,
-            withIntermediateDirectories: true
-        )
-        try Data("dictionary".utf8).write(
-            to: source.appendingPathComponent("dictionary.sqlite3")
-        )
-
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        try Data("dictionary".utf8).write(to: source.appendingPathComponent("dictionary.sqlite3"))
         let archive = root.appendingPathComponent("plugin.zip")
+        let embedded = PluginManifest(
+            id: "test-dictionary", type: .dictionary, name: "Test Dictionary",
+            version: "1.0", runtime: "sqlite-v1", sizeBytes: 0, sha256: "placeholder",
+            url: archive, license: "MIT", minRAMBytes: 0,
+            translationTargets: [.french, .german], role: .authoritative, priority: 0
+        )
+        try JSONEncoder().encode(embedded).write(to: source.appendingPathComponent(PluginManifest.fileName))
         try createArchive(from: source, at: archive)
+        return archive
+    }
 
-        let archiveData = try Data(contentsOf: archive)
-        let sha = SHA256.hash(data: archiveData)
-            .map { String(format: "%02x", $0) }
-            .joined()
-        let manifest = PluginManifest(
-            id: "test-dictionary",
-            type: .dictionary,
-            name: "Test Dictionary",
-            version: "1.0",
-            runtime: "sqlite-v1",
-            sizeBytes: Int64(archiveData.count),
-            sha256: sha,
-            url: archive,
-            license: "MIT",
-            minRAMBytes: 0
+    private func catalogEntry(
+        for archive: URL,
+        targets: [TranslationTarget]? = nil,
+        role: DictionaryRouteRole? = nil,
+        priority: Int? = nil
+    ) throws -> PluginManifest {
+        let data = try Data(contentsOf: archive)
+        return PluginManifest(
+            id: "test-dictionary", type: .dictionary, name: "Test Dictionary",
+            version: "1.0", runtime: "sqlite-v1", sizeBytes: Int64(data.count), sha256: sha256(data),
+            url: archive, license: "MIT", minRAMBytes: 0,
+            translationTargets: targets, role: role, priority: priority
         )
-        try JSONEncoder().encode(manifest).write(
-            to: source.appendingPathComponent("manifest.json")
-        )
+    }
 
-        // Rebuild the archive so it includes manifest.json, then recompute its hash.
-        try FileManager.default.removeItem(at: archive)
-        try createArchive(from: source, at: archive)
-        let finalData = try Data(contentsOf: archive)
-        let finalSHA = SHA256.hash(data: finalData)
-            .map { String(format: "%02x", $0) }
-            .joined()
-        let finalManifest = PluginManifest(
-            id: manifest.id,
-            type: manifest.type,
-            name: manifest.name,
-            version: manifest.version,
-            runtime: manifest.runtime,
-            sizeBytes: Int64(finalData.count),
-            sha256: finalSHA,
-            url: archive,
-            license: manifest.license,
-            minRAMBytes: manifest.minRAMBytes
-        )
-
+    func testFetchInstallAndUninstallLocalCatalogPlugin() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let archive = try dictionaryArchive(in: root)
+        let finalManifest = try catalogEntry(for: archive)
         let catalogURL = root.appendingPathComponent("catalog.json")
         try JSONEncoder().encode(
             ["plugins": [finalManifest]]
@@ -167,7 +143,7 @@ final class PluginCatalogServiceTests: XCTestCase {
         let catalog = try await service.fetchCatalog(from: catalogURL)
         XCTAssertEqual(catalog.map(\.id), ["test-dictionary"])
         let progressCollector = InstallProgressCollector()
-        _ = try await service.install(finalManifest) {
+        let resolved = try await service.install(finalManifest) {
             progressCollector.append($0)
         }
         let progress = progressCollector.values
@@ -178,10 +154,42 @@ final class PluginCatalogServiceTests: XCTestCase {
             progress.map(\.fraction).sorted()
         )
         let installed = await manager.installedPlugins()
-        XCTAssertEqual(installed.first?.id, finalManifest.id)
+        XCTAssertEqual(installed, [resolved])
+        XCTAssertEqual(resolved.id, finalManifest.id)
+        XCTAssertEqual(resolved.sha256, finalManifest.sha256)
+        XCTAssertEqual(resolved.sizeBytes, finalManifest.sizeBytes)
+        XCTAssertEqual(resolved.translationTargets, [.french, .german])
+        XCTAssertEqual(resolved.role, .authoritative)
+        XCTAssertEqual(resolved.priority, 0)
         try await service.uninstall(id: finalManifest.id)
         let remaining = await manager.installedPlugins()
         XCTAssertTrue(remaining.isEmpty)
+    }
+
+    func testDictionaryRoutingConflictsLeaveInstalledCopyUntouched() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let archive = try dictionaryArchive(in: root)
+        let manager = PluginManager(baseDirectory: root)
+        let service = PluginCatalogService(manager: manager)
+        let entry = try catalogEntry(for: archive, targets: [.german, .french])
+        let installed = try await service.install(entry)
+        XCTAssertEqual(installed.translationTargets, entry.translationTargets)
+        XCTAssertEqual(installed.role, .authoritative)
+        XCTAssertEqual(installed.priority, 0)
+
+        for conflict in [
+            try catalogEntry(for: archive, targets: [.english]),
+            try catalogEntry(for: archive, role: .fallback),
+            try catalogEntry(for: archive, priority: 2),
+        ] {
+            do {
+                _ = try await service.install(conflict)
+                XCTFail("Conflicting dictionary routing must be rejected")
+            } catch PluginCatalogError.manifestMismatch {}
+            let current = await manager.installedPlugins()
+            XCTAssertEqual(current, [installed])
+        }
     }
 
     func testCatalogFetchUsesConditionalRequest() async throws {
@@ -1673,7 +1681,8 @@ final class PluginCatalogServiceTests: XCTestCase {
             sha256: sha256(archiveData),
             url: remoteURL,
             license: draftManifest.license,
-            minRAMBytes: draftManifest.minRAMBytes
+            minRAMBytes: draftManifest.minRAMBytes,
+            translationTargets: [.french], role: .authoritative, priority: 2
         )
         let requestLog = RangeRequestLog()
         ResumableStubURLProtocol.handler = { request in
@@ -1738,7 +1747,7 @@ final class PluginCatalogServiceTests: XCTestCase {
         let installed = await manager.installedPlugin(
             id: finalManifest.id
         )
-        XCTAssertNotNil(installed)
+        XCTAssertEqual(installed, finalManifest)
     }
 
     func testDiscardDownloadRemovesCancelledPartialDownload() async throws {

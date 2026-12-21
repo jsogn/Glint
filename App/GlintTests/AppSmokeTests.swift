@@ -154,21 +154,22 @@ final class AppSmokeTests: XCTestCase {
         }
     }
 
-    func testAppBundlesOnlyCoreDictionaries() {
+    func testAppBundlesOnlyCoreDictionaries() throws {
         let resources = appBundleURL.appendingPathComponent(
             "Contents/Resources",
             isDirectory: true
         )
 
-        for dictionaryID in ["dict-cedict", "dict-ecdict"] {
-            let dictionaryURL = resources.appendingPathComponent(
-                dictionaryID
-            )
-            XCTAssertTrue(
-                FileManager.default.fileExists(
-                    atPath: dictionaryURL.path
-                )
-            )
+        let defaults: [(String, DictionaryRouteRole, Int)] = [
+            ("dict-cedict", .authoritative, 0),
+            ("dict-ecdict", .fallback, 1),
+        ]
+        for (id, role, priority) in defaults {
+            let manifest = try PluginManifest.load(from: resources.appendingPathComponent(id))
+            XCTAssertEqual(manifest.id, id)
+            XCTAssertEqual(manifest.supportedDirections, [.simplifiedChineseToEnglish])
+            XCTAssertEqual(manifest.role, role)
+            XCTAssertEqual(manifest.priority, priority)
         }
         let wiktionaryURL = resources.appendingPathComponent(
             "dict-wiktionary-zh-en"

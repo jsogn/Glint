@@ -127,7 +127,7 @@ private extension SmartRouter {
 }
 
 final class SmartRouterTests: XCTestCase {
-    func testNonEnglishTargetsBypassDictionaryInEveryMode()
+    func testModelOnlyTargetsBypassDictionaryInEveryMode()
         async throws
     {
         for target in TranslationTarget.allCases
@@ -761,5 +761,78 @@ private struct FixedPartOfSpeechProvider: PartOfSpeechProviding {
 
     func partsOfSpeech(forEnglish word: String) async -> [PartOfSpeech] {
         values[word.lowercased()] ?? []
+    }
+}
+
+extension SmartRouterTests {
+    func testFusionPreservesNonEnglishArticles() async throws {
+        let router = SmartRouter(
+            dictionary: DictionaryRouter(routes: [
+                DictionaryRoute(
+                    id: "es", priority: 0, directions: [.simplifiedChineseToSpanish],
+                    engine: MockDictionary(result: TranslationResult(text: "a menudo"))
+                )
+            ]),
+            translation: MockTranslator(result: TranslationResult(text: "menudo"))
+        )
+        let result = try await router.route(
+            TranslationRequest(
+                candidate: Candidate(text: "经常", kind: .word),
+                direction: .simplifiedChineseToSpanish),
+            mode: .smartFusion
+        )
+        XCTAssertEqual(Set(result?.options.map(\.text) ?? []), ["a menudo", "menudo"])
+    }
+
+    func testConfiguredFrenchRoutesApplyPriorityAndRoleInAllModes() async throws {
+        let direction = TranslationDirection(target: .french)
+        let dictionary = DictionaryRouter(routes: [
+            DictionaryRoute(
+                id: "later", priority: 4, role: .authoritative, directions: [direction],
+                engine: MockDictionary(result: TranslationResult(text: "salut"))),
+            DictionaryRoute(
+                id: "first", priority: 0, role: .authoritative, directions: [direction],
+                engine: MockDictionary(result: TranslationResult(text: "bonjour"))),
+            DictionaryRoute(
+                id: "fallback", priority: -1, directions: [direction],
+                engine: MockDictionary(result: TranslationResult(text: "incorrect"))),
+        ])
+        let router = SmartRouter(dictionary: dictionary, translation: MockTranslator(result: nil))
+        let available = await router.supportsDictionary(for: .french)
+        let unavailable = await router.supportsDictionary(for: .german)
+        XCTAssertTrue(available)
+        XCTAssertFalse(unavailable)
+        for mode in TranslationMode.allCases {
+            let result = try await router.route(
+                TranslationRequest(candidate: Candidate(text: "你好", kind: .word), direction: direction), mode: mode
+            )
+            XCTAssertEqual(result?.options.map(\.text), ["bonjour", "salut"])
+        }
+        let prefetched = await router.prefetchDictionary(
+            TranslationRequest(candidate: Candidate(text: "你好", kind: .word), direction: direction)
+        )
+        XCTAssertEqual(prefetched?.text, "bonjour")
+    }
+
+    func testConfiguredDictionaryMissFallsBackToModelAndSentencesPreferModel() async throws {
+        let direction = TranslationDirection.simplifiedChineseToFrench
+        for kind in [CandidateKind.word, .sentence] {
+            let entry = kind == .word ? nil : TranslationResult(text: "dictionary")
+            let dictionary = DictionaryRouter(routes: [
+                DictionaryRoute(
+                    id: "fr", priority: 0, directions: [direction],
+                    engine: MockDictionary(result: entry)
+                )
+            ])
+            let router = SmartRouter(
+                dictionary: dictionary,
+                translation: MockTranslator(result: TranslationResult(text: "model"))
+            )
+            let request = TranslationRequest(candidate: Candidate(text: "测试", kind: kind), direction: direction)
+            for mode in TranslationMode.allCases {
+                let result = try await router.route(request, mode: mode)
+                XCTAssertEqual(result?.text, "model")
+            }
+        }
     }
 }

@@ -12,5 +12,8 @@
   "source": "bundled",
   "sourceDate": "2026-10-28T00:15:09Z",
   "coreUpdateKind": "cedict",
-  "summary": "覆盖常用中文词汇和短语，适合日常输入与英语学习。"
+  "summary": "覆盖常用中文词汇和短语，适合日常输入与英语学习。",
+  "translationTargets": ["en"],
+  "role": "authoritative",
+  "priority": 0
 }

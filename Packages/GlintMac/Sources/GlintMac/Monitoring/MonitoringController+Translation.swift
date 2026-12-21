@@ -23,12 +23,8 @@ extension MonitoringController {
         let router = router
         let memo = translationMemo
         let configurationToken = translationConfigurationToken
-        let displayOptionLimit =
-            CandidateTranslationPipeline.displayOptionLimit(
-                for: translationScope,
-                maximumTranslationCount: maximumTranslationCount,
-                target: translationTarget
-            )
+        let scope = translationScope
+        let maximumCount = maximumTranslationCount
         let translationCandidates =
             translationScope == .row
             ? Array(candidates.prefix(maximumTranslationCount))
@@ -65,6 +61,13 @@ extension MonitoringController {
                 shouldShowPartsOfSpeech,
             ] in
             guard !Task.isCancelled else { return }
+            let hasDictionary = await router.supportsDictionary(for: translationTarget)
+            guard !Task.isCancelled else { return }
+            let displayOptionLimit = CandidateTranslationPipeline.displayOptionLimit(
+                for: scope,
+                maximumTranslationCount: maximumCount,
+                hasDictionary: hasDictionary
+            )
             let presentations = await CandidateTranslationPipeline.translate(
                 translationCandidates,
                 selectedIndex: pipelineSelectedIndex,

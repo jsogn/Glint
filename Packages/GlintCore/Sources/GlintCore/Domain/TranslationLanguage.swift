@@ -20,9 +20,7 @@ public enum TranslationTarget:
         let chineseDisplayName: String
         let englishDisplayName: String
         let speechLocaleIdentifier: String
-        let supportsDictionaryRouting: Bool
         let supportsPartsOfSpeech: Bool
-        let supportsMultipleMeanings: Bool
         let supportsSpeechAccents: Bool
         let allowsHanOutput: Bool
     }
@@ -34,9 +32,7 @@ public enum TranslationTarget:
                 chineseDisplayName: "英语",
                 englishDisplayName: "English",
                 speechLocaleIdentifier: "en-US",
-                supportsDictionaryRouting: true,
                 supportsPartsOfSpeech: true,
-                supportsMultipleMeanings: true,
                 supportsSpeechAccents: true,
                 allowsHanOutput: false
             )
@@ -45,32 +41,30 @@ public enum TranslationTarget:
                 chineseDisplayName: "日语",
                 englishDisplayName: "Japanese",
                 speechLocaleIdentifier: "ja-JP",
-                supportsDictionaryRouting: false,
                 supportsPartsOfSpeech: false,
-                supportsMultipleMeanings: false,
                 supportsSpeechAccents: false,
                 allowsHanOutput: true
             )
         case .spanish:
-            Self.modelOnlyProfile(
+            Self.standardProfile(
                 chineseDisplayName: "西班牙语",
                 englishDisplayName: "Spanish",
                 speechLocaleIdentifier: "es-ES"
             )
         case .french:
-            Self.modelOnlyProfile(
+            Self.standardProfile(
                 chineseDisplayName: "法语",
                 englishDisplayName: "French",
                 speechLocaleIdentifier: "fr-FR"
             )
         case .german:
-            Self.modelOnlyProfile(
+            Self.standardProfile(
                 chineseDisplayName: "德语",
                 englishDisplayName: "German",
                 speechLocaleIdentifier: "de-DE"
             )
         case .russian:
-            Self.modelOnlyProfile(
+            Self.standardProfile(
                 chineseDisplayName: "俄语",
                 englishDisplayName: "Russian",
                 speechLocaleIdentifier: "ru-RU"
@@ -90,16 +84,8 @@ public enum TranslationTarget:
         profile.speechLocaleIdentifier
     }
 
-    public var supportsDictionaryRouting: Bool {
-        profile.supportsDictionaryRouting
-    }
-
     public var supportsPartsOfSpeech: Bool {
         profile.supportsPartsOfSpeech
-    }
-
-    public var supportsMultipleMeanings: Bool {
-        profile.supportsMultipleMeanings
     }
 
     public var supportsSpeechAccents: Bool {
@@ -110,7 +96,7 @@ public enum TranslationTarget:
         profile.allowsHanOutput
     }
 
-    private static func modelOnlyProfile(
+    private static func standardProfile(
         chineseDisplayName: String,
         englishDisplayName: String,
         speechLocaleIdentifier: String
@@ -119,9 +105,7 @@ public enum TranslationTarget:
             chineseDisplayName: chineseDisplayName,
             englishDisplayName: englishDisplayName,
             speechLocaleIdentifier: speechLocaleIdentifier,
-            supportsDictionaryRouting: false,
             supportsPartsOfSpeech: false,
-            supportsMultipleMeanings: false,
             supportsSpeechAccents: false,
             allowsHanOutput: false
         )

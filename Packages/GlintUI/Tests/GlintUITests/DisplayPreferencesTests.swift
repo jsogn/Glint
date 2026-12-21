@@ -4,14 +4,10 @@ import XCTest
 @testable import GlintUI
 
 final class DisplayPreferencesTests: XCTestCase {
-    func testOnlyEnglishEnablesEnglishOnlyDisplayCapabilities() {
+    func testOnlyEnglishEnablesPartsOfSpeech() {
         for target in TranslationTarget.allCases {
             XCTAssertEqual(
                 target.supportsPartsOfSpeech,
-                target == .english
-            )
-            XCTAssertEqual(
-                target.supportsMultipleMeanings,
                 target == .english
             )
         }

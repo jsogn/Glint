@@ -228,7 +228,8 @@ extension PluginCatalogService {
             throw PluginCatalogError.runtimeFilesMissing
         }
 
-        try JSONEncoder().encode(manifest).write(to: manifestURL)
+        let resolved = try manifest.resolvingDictionaryRouting(from: embedded)
+        try JSONEncoder().encode(resolved).write(to: manifestURL)
         try Task.checkCancellation()
         reporter.emit(
             PluginInstallProgress(

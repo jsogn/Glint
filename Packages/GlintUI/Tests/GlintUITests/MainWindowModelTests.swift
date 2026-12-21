@@ -7,6 +7,21 @@ import XCTest
 
 final class MainWindowModelTests: XCTestCase {
     @MainActor
+    func testDictionaryCapabilityFollowsLoadedRoutesAndCurrentTarget() async throws {
+        let context = try makeMultilingualContext()
+        defer { context.cleanup() }
+        context.model.actions.translation.changeTarget = { .ready($0) }
+        context.model.dictionaryTargets = [.english]
+        XCTAssertTrue(context.model.hasDictionary)
+        await context.model.setTranslationTarget(.french)
+        XCTAssertFalse(context.model.hasDictionary)
+        context.model.dictionaryTargets.insert(.french)
+        XCTAssertTrue(context.model.hasDictionary)
+        context.model.dictionaryTargets.remove(.french)
+        XCTAssertFalse(context.model.hasDictionary)
+    }
+
+    @MainActor
     func testVoicePreviewUsesCurrentTranslationTarget() throws {
         let context = try makeContext()
         defer { context.cleanup() }

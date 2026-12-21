@@ -82,10 +82,10 @@ struct OverviewPage: View {
                         ),
                         OverviewInfoRow(
                             label: "翻译方式",
-                            value: model.translationTarget
-                                .supportsDictionaryRouting
-                                ? "模型 + 英文词典"
-                                : "模型翻译"
+                            value: OverviewFormatting.translationSources(
+                                target: model.translationTarget,
+                                hasDictionary: model.hasDictionary
+                            )
                         ),
                         OverviewInfoRow(
                             label: "翻译模型",
@@ -482,7 +482,8 @@ private struct OverviewPipeline: View {
         let steps = OverviewFormatting.statusSteps(
             target: model.translationTarget,
             mode: model.translationMode,
-            modelName: model.translationSummary
+            modelName: model.translationSummary,
+            hasDictionary: model.hasDictionary
         )
         HStack(spacing: 8) {
             stage(
@@ -505,7 +506,7 @@ private struct OverviewPipeline: View {
                 symbol: "arrow.triangle.branch",
                 label: steps[2].title,
                 value: steps[2].value,
-                action: model.translationTarget.supportsDictionaryRouting
+                action: model.hasDictionary
                     ? openLanguageTranslation
                     : nil,
                 actionHint: "打开翻译方式设置"

@@ -91,10 +91,10 @@ enum CandidateTranslationPipeline {
     static func displayOptionLimit(
         for scope: CandidateTranslationScope,
         maximumTranslationCount: Int,
-        target: TranslationTarget
+        hasDictionary: Bool
     ) -> Int {
         guard scope == .selected else { return 1 }
-        guard target.supportsMultipleMeanings else { return 1 }
+        guard hasDictionary else { return 1 }
         return min(
             max(
                 maximumTranslationCount,

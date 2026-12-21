@@ -252,7 +252,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         startupPreparationTask = Task { [weak self] in
             guard let self else { return }
             await environment.repairInvalidCoreDictionaryInstallations()
-            await environment.refreshDictionaryRoutes()
+            windowModel.dictionaryTargets = await environment.refreshDictionaryRoutes()
             await synchronizeInstalledInputMethodSupport()
             let readiness =
                 await translationLanguageCoordinator
