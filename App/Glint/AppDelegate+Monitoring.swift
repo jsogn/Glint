@@ -249,9 +249,10 @@ extension AppDelegate {
     }
 
     func syncTranslationConfiguration() {
+        translationConfigurationSyncTask?.cancel()
         let token = translationConfigurationToken
-        Task { [weak self] in
-            guard let self else { return }
+        translationConfigurationSyncTask = Task { [weak self] in
+            guard let self, !Task.isCancelled else { return }
             await environment.monitoring.setTranslationConfigurationToken(
                 token
             )
@@ -272,6 +273,7 @@ extension AppDelegate {
                 "target=\(windowModel.translationTarget.rawValue)",
                 "model=\(windowModel.activeModelID)",
                 "prompt=2",
+                "dictionary=\(windowModel.dictionaryRouteGeneration)",
             ]
             + pluginVersions).joined(separator: "|")
     }

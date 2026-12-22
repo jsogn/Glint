@@ -7,6 +7,7 @@ actor PluginDictionaryRouter: DictionaryEngine, PartOfSpeechProviding {
     private let baseDirectory: URL?
     private var router: DictionaryRouter
     private var ecdictRanker: ECDICTRanker?
+    private var configurationGeneration: UInt64 = 0
 
     init(baseDirectory: URL? = nil) {
         self.baseDirectory = baseDirectory
@@ -18,13 +19,20 @@ actor PluginDictionaryRouter: DictionaryEngine, PartOfSpeechProviding {
     }
 
     @discardableResult
-    func reload() -> Set<TranslationTarget> {
+    func reload() -> (
+        targets: Set<TranslationTarget>,
+        generation: UInt64
+    ) {
         let configuration = DictionaryPluginLoader.resolve(
             baseDirectory: baseDirectory
         )
         router = DictionaryRouter(routes: configuration.routes)
         ecdictRanker = configuration.ecdictRanker
-        return router.supportedTargets
+        configurationGeneration &+= 1
+        return (
+            targets: router.supportedTargets,
+            generation: configurationGeneration
+        )
     }
 
     func supports(_ direction: TranslationDirection) async -> Bool {

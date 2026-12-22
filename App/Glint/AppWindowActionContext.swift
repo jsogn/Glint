@@ -242,8 +242,12 @@ final class AppWindowActionContext {
                 },
                 dictionaryConfigurationChanged: { [weak self] in
                     guard let self else { return }
-                    let targets = await self.environment.refreshDictionaryRoutes()
-                    self.windowModel?.dictionaryTargets = targets
+                    let dictionary =
+                        await self.environment.refreshDictionaryRoutes()
+                    self.windowModel?.dictionaryTargets = dictionary.targets
+                    self.windowModel?.dictionaryRouteGeneration =
+                        dictionary.generation
+                    self.syncTranslationConfiguration?()
                 }
             )
         )

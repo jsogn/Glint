@@ -565,9 +565,7 @@ struct PluginsPage: View {
                 Text(modelMetadata(for: plugin))
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                if plugin.translationTargets != nil,
-                    let label = pluginLanguageCapabilityLabel(for: plugin)
-                {
+                if let label = pluginLanguageCapabilityLabel(for: plugin) {
                     Text(label)
                         .font(.caption)
                         .foregroundStyle(.secondary)

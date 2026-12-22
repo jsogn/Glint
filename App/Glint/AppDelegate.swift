@@ -48,6 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var systemSettingsTerminationObserver: NSObjectProtocol?
     var systemSettingsReturnPolicy = SystemSettingsReturnPolicy()
     var startupPreparationTask: Task<Void, Never>?
+    var translationConfigurationSyncTask: Task<Void, Never>?
     var shouldStartMonitoringAfterPreparation = false
     var shouldRequestPermissionAfterPreparation = false
     var wasLaunchedAtLogin = false
@@ -252,7 +253,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         startupPreparationTask = Task { [weak self] in
             guard let self else { return }
             await environment.repairInvalidCoreDictionaryInstallations()
-            windowModel.dictionaryTargets = await environment.refreshDictionaryRoutes()
+            let dictionary = await environment.refreshDictionaryRoutes()
+            windowModel.dictionaryTargets = dictionary.targets
+            windowModel.dictionaryRouteGeneration = dictionary.generation
             await synchronizeInstalledInputMethodSupport()
             let readiness =
                 await translationLanguageCoordinator

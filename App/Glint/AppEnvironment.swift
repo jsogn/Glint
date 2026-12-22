@@ -192,7 +192,10 @@ final class AppEnvironment {
         RimeSupportPaths.defaultSupportDirectory
     }
 
-    func refreshDictionaryRoutes() async -> Set<TranslationTarget> {
+    func refreshDictionaryRoutes() async -> (
+        targets: Set<TranslationTarget>,
+        generation: UInt64
+    ) {
         await dictionary.reload()
     }
 
