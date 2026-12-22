@@ -61,7 +61,7 @@ struct DisplayPage: View {
                         .padding(.vertical, 10)
                     }
 
-                    if translationTarget.supportsMultipleMeanings
+                    if (model?.hasDictionary ?? true)
                         || preferences.translationScope == .row
                     {
                         Divider()
@@ -208,7 +208,7 @@ struct DisplayPage: View {
                         }
                     }
                     if preferences.translationScope == .selected,
-                        translationTarget.supportsMultipleMeanings
+                        (model?.hasDictionary ?? true)
                     {
                         Divider()
                         sliderSetting(

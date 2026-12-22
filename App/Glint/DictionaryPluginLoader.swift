@@ -17,12 +17,18 @@ actor PluginDictionaryRouter: DictionaryEngine, PartOfSpeechProviding {
         ecdictRanker = configuration.ecdictRanker
     }
 
-    func reload() {
+    @discardableResult
+    func reload() -> Set<TranslationTarget> {
         let configuration = DictionaryPluginLoader.resolve(
             baseDirectory: baseDirectory
         )
         router = DictionaryRouter(routes: configuration.routes)
         ecdictRanker = configuration.ecdictRanker
+        return router.supportedTargets
+    }
+
+    func supports(_ direction: TranslationDirection) async -> Bool {
+        await router.supports(direction)
     }
 
     func lookup(
@@ -81,13 +87,17 @@ enum DictionaryPluginLoader {
             installedByID[route.id] = route
         }
         let effectiveBundledRoutes = bundledRoutes.map { bundled in
-            guard let installed = installedByID[bundled.id] else {
+            guard let installed = installedByID[bundled.id],
+                installed.directions == bundled.directions
+            else {
                 return bundled
             }
+            // A core update replaces data, not the bundled routing policy.
             return DictionaryRoute(
                 id: bundled.id,
                 priority: bundled.priority,
                 role: bundled.role,
+                directions: bundled.directions,
                 engine: installed.engine
             )
         }
@@ -138,6 +148,8 @@ enum DictionaryPluginLoader {
             guard
                 let manifest = try? PluginManifest.load(from: directory),
                 manifest.id == "dict-ecdict",
+                manifest.type == .dictionary,
+                manifest.availableTranslationTargets == [.english],
                 manifest.runtime == "ecdict-rank"
             else {
                 continue
@@ -176,10 +188,9 @@ enum DictionaryPluginLoader {
                 }
                 return DictionaryRoute(
                     id: manifest.id,
-                    priority: firstPriority + index,
-                    role: manifest.id == "dict-cedict"
-                        ? .authoritative
-                        : .fallback,
+                    priority: manifest.priority ?? (firstPriority + index),
+                    role: manifest.role ?? .fallback,
+                    directions: manifest.supportedDirections,
                     engine: engine
                 )
             }
@@ -192,6 +203,9 @@ enum DictionaryPluginLoader {
     ) -> (any DictionaryEngine)? {
         switch manifest.runtime {
         case "cedict-sqlite":
+            guard manifest.availableTranslationTargets == [.english] else {
+                return nil
+            }
             let database = directory.appendingPathComponent(
                 "cedict.sqlite3"
             )
@@ -206,6 +220,9 @@ enum DictionaryPluginLoader {
                 ranker: ecdictRanker
             )
         case "ecdict-rank":
+            guard manifest.availableTranslationTargets == [.english] else {
+                return nil
+            }
             let database = directory.appendingPathComponent(
                 "ecdict_rank.sqlite3"
             )
@@ -220,7 +237,7 @@ enum DictionaryPluginLoader {
             return GenericSQLiteDictionary(
                 databaseURL: database,
                 sourceLanguage: "zh-Hans",
-                targetLanguage: "en"
+                targetLanguages: Set(manifest.availableTranslationTargets.map(\.rawValue))
             )
         default:
             return nil

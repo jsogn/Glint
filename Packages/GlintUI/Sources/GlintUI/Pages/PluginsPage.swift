@@ -383,7 +383,7 @@ struct PluginsPage: View {
                 Text(modelMetadata(for: plugin))
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                if plugin.type == .translation,
+                if plugin.type == .translation || !plugin.availableTranslationTargets.contains(model.translationTarget),
                     let label = pluginLanguageCapabilityLabel(for: plugin)
                 {
                     Text(label)
@@ -393,13 +393,6 @@ struct PluginsPage: View {
                                 ? Color.secondary
                                 : Color.secondary.opacity(0.7)
                         )
-                } else if !model.translationTarget
-                    .supportsDictionaryRouting,
-                    plugin.type == .dictionary
-                {
-                    Text("仅英语参与翻译路由")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 }
                 if model.translationModelStatusModelID == plugin.id,
                     let status = model.translationModelStatusText
@@ -572,7 +565,7 @@ struct PluginsPage: View {
                 Text(modelMetadata(for: plugin))
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                if plugin.type == .translation,
+                if plugin.translationTargets != nil,
                     let label = pluginLanguageCapabilityLabel(for: plugin)
                 {
                     Text(label)
@@ -825,7 +818,7 @@ struct PluginsPage: View {
     private func fallbackSummary(for type: PluginKind) -> String {
         switch type {
         case .dictionary:
-            return "本地词典，支持中英词汇和短语。"
+            return "本地词典，支持词汇和短语查询。"
         case .translation:
             return "离线翻译模型，适合短句翻译。"
         }
@@ -860,6 +853,9 @@ func pluginLanguageCapabilityLabel(
     guard !names.isEmpty else {
         return "不支持可用目标语言"
     }
+    if plugin.type == .dictionary {
+        return "词典语言：" + names.joined(separator: "、")
+    }
     if names == [TranslationTarget.english.chineseDisplayName] {
         return "仅支持英语"
     }
@@ -869,10 +865,8 @@ func pluginLanguageCapabilityLabel(
 private func declaredTranslationTargetNames(
     for plugin: PluginManifest
 ) -> [String]? {
-    guard let targets = plugin.translationTargets else {
-        return nil
-    }
-    let targetSet = Set(targets)
+    guard plugin.type == .dictionary || plugin.translationTargets != nil else { return nil }
+    let targetSet = Set(plugin.availableTranslationTargets)
     return TranslationTarget.allCases
         .filter(targetSet.contains)
         .map(\.chineseDisplayName)

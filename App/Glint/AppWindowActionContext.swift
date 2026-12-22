@@ -241,7 +241,9 @@ final class AppWindowActionContext {
                     Self.availableInstallationSpace()
                 },
                 dictionaryConfigurationChanged: { [weak self] in
-                    await self?.environment.refreshDictionaryRoutes()
+                    guard let self else { return }
+                    let targets = await self.environment.refreshDictionaryRoutes()
+                    self.windowModel?.dictionaryTargets = targets
                 }
             )
         )

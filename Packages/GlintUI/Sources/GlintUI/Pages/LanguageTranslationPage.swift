@@ -14,7 +14,7 @@ struct LanguageTranslationPage: View {
             ) {
                 LanguageTargetSection(model: model)
             }
-            if model.translationTarget.supportsDictionaryRouting {
+            if model.hasDictionary {
                 SettingsCard(
                     "翻译方式",
                     systemImage: "arrow.triangle.branch"

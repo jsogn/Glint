@@ -80,6 +80,26 @@ private extension DictionaryRouter {
 }
 
 final class DictionaryRouterTests: XCTestCase {
+    func testJapaneseDictionaryPreservesKanjiAndOmitsEnglishPartsOfSpeech() async {
+        let router = DictionaryRouter(routes: [
+            DictionaryRoute(
+                id: "ja", priority: 0, directions: [.simplifiedChineseToJapanese],
+                engine: POSOptionsDictionary(options: [
+                    TranslationOption(text: "図書館", score: 1, partsOfSpeech: [.noun])
+                ])
+            )
+        ])
+        let request = TranslationRequest(
+            candidate: Candidate(text: "图书馆", kind: .word),
+            direction: .simplifiedChineseToJapanese
+        )
+        let result = await router.lookup(request)
+        XCTAssertEqual(result?.text, "図書館")
+        XCTAssertEqual(result?.options.first?.partsOfSpeech, [])
+        let english = await router.lookup(Candidate(text: "图书馆"))
+        XCTAssertNil(english)
+    }
+
     func testPreservesPOSForSingleSurfaceOption() async {
         let router = DictionaryRouter(routes: [
             DictionaryRoute(
@@ -170,6 +190,31 @@ final class DictionaryRouterTests: XCTestCase {
 
         let result = await router.lookup(Candidate(text: "测试", kind: .word))
         XCTAssertEqual(result?.text, "first result")
+    }
+
+    func testFallbackOrderUsesPriorityThenIDEvenWithoutScoreBoost() async {
+        let router = DictionaryRouter(routes: [
+            DictionaryRoute(id: "a", priority: 11, engine: OrderedDictionary(value: "later")),
+            DictionaryRoute(id: "c", priority: 10, engine: OrderedDictionary(value: "same priority")),
+            DictionaryRoute(id: "b", priority: 10, engine: OrderedDictionary(value: "first")),
+        ])
+        let result = await router.lookup(Candidate(text: "测试"))
+        XCTAssertEqual(result?.options.map(\.text), ["first"])
+    }
+
+    func testAuthoritativeResultsStillUseScoreAndTextWhenPriorityBoostEnds() async {
+        let router = DictionaryRouter(routes: [
+            DictionaryRoute(
+                id: "first", priority: 10, role: .authoritative,
+                engine: OrderedDictionary(value: "zulu")
+            ),
+            DictionaryRoute(
+                id: "next", priority: 11, role: .authoritative,
+                engine: OrderedDictionary(value: "alpha")
+            ),
+        ])
+        let result = await router.lookup(Candidate(text: "测试"))
+        XCTAssertEqual(result?.options.map(\.text), ["alpha", "zulu"])
     }
 
     func testFallsThroughToNextDictionary() async throws {

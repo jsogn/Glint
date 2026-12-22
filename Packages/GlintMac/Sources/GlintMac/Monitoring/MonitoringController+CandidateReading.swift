@@ -108,11 +108,11 @@ extension MonitoringController {
     }
 
     static func shouldPrefetchDictionary(
-        target: TranslationTarget,
+        hasDictionary: Bool,
         mode: TranslationMode,
         scope: CandidateTranslationScope
     ) -> Bool {
-        guard target.supportsDictionaryRouting else { return false }
+        guard hasDictionary else { return false }
         switch mode {
         case .smartFusion, .dictionaryFirst:
             return true
@@ -136,19 +136,24 @@ extension MonitoringController {
 
         cancelDictionaryPrefetch()
         dictionaryPrefetchRevision = revision
+        let translationTarget = translationTarget
+        let configurationToken = translationConfigurationToken
+        let hasDictionary = await router.supportsDictionary(for: translationTarget)
+        guard dictionaryPrefetchRevision == revision,
+            self.translationTarget == translationTarget,
+            translationConfigurationToken == configurationToken
+        else { return }
         let shouldPrefetchDictionary = Self.shouldPrefetchDictionary(
-            target: translationTarget,
+            hasDictionary: hasDictionary,
             mode: mode,
             scope: translationScope
         )
         let mode = mode
-        let translationTarget = translationTarget
-        let configurationToken = translationConfigurationToken
         let includesAlternatives =
             CandidateTranslationPipeline.displayOptionLimit(
                 for: translationScope,
                 maximumTranslationCount: maximumTranslationCount,
-                target: translationTarget
+                hasDictionary: hasDictionary
             ) > 1
         let memo = translationMemo
         let router = router

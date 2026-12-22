@@ -7,10 +7,17 @@ struct OverviewStatusStep: Equatable {
 }
 
 enum OverviewFormatting {
+    static func translationSources(target: TranslationTarget, hasDictionary: Bool) -> String {
+        guard hasDictionary else { return "模型翻译" }
+        let name = target == .english ? "英文" : target.chineseDisplayName
+        return "模型 + \(name)词典"
+    }
+
     static func statusSteps(
         target: TranslationTarget,
         mode: TranslationMode,
-        modelName: String
+        modelName: String,
+        hasDictionary: Bool
     ) -> [OverviewStatusStep] {
         [
             OverviewStatusStep(title: "输入", value: "中文拼音"),
@@ -20,7 +27,7 @@ enum OverviewFormatting {
             ),
             OverviewStatusStep(
                 title: "策略",
-                value: target.supportsDictionaryRouting
+                value: hasDictionary
                     ? mode.title
                     : "模型翻译"
             ),

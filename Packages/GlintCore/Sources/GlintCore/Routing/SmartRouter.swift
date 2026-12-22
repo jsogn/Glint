@@ -15,6 +15,10 @@ public struct SmartRouter: Sendable {
         self.partOfSpeechProvider = partOfSpeechProvider
     }
 
+    public func supportsDictionary(for target: TranslationTarget) async -> Bool {
+        await dictionary.supports(TranslationDirection(target: target))
+    }
+
     public func route(
         _ request: TranslationRequest,
         mode: TranslationMode = .dictionaryFirst,
@@ -29,7 +33,7 @@ public struct SmartRouter: Sendable {
         else {
             return nil
         }
-        if !request.direction.target.supportsDictionaryRouting {
+        guard await dictionary.supports(request.direction) else {
             return try await translation.translate(request)
         }
         let routed = try await routeWithoutPartOfSpeech(
@@ -80,7 +84,8 @@ public struct SmartRouter: Sendable {
             {
                 return Self.smartMerged(
                     model: modelResult,
-                    dictionary: dictionaryResult
+                    dictionary: dictionaryResult,
+                    target: request.direction.target
                 )
             }
             if let modelResult, !modelResult.options.isEmpty {
@@ -163,7 +168,7 @@ public struct SmartRouter: Sendable {
         _ request: TranslationRequest
     ) async -> TranslationResult? {
         guard !Task.isCancelled,
-            request.direction.target.supportsDictionaryRouting
+            await dictionary.supports(request.direction)
         else {
             return nil
         }
@@ -204,11 +209,12 @@ public struct SmartRouter: Sendable {
 
     private static func smartMerged(
         model: TranslationResult,
-        dictionary: TranslationResult
+        dictionary: TranslationResult,
+        target: TranslationTarget
     ) -> TranslationResult {
         var dictionaryMetadata: [String: (rank: Int, partsOfSpeech: [PartOfSpeech])] = [:]
         for (index, option) in dictionary.options.enumerated() {
-            guard let key = surfaceKey(option.text) else { continue }
+            guard let key = surfaceKey(option.text, target: target) else { continue }
             dictionaryMetadata[key] =
                 dictionaryMetadata[key]
                 ?? (
@@ -218,13 +224,13 @@ public struct SmartRouter: Sendable {
         }
         let modelKeys = Set(
             model.options.compactMap {
-                surfaceKey($0.text)
+                surfaceKey($0.text, target: target)
             }
         )
         var options: [TranslationOption] = []
 
         for (index, option) in model.options.enumerated() {
-            let key = surfaceKey(option.text)
+            let key = surfaceKey(option.text, target: target)
             let dictionaryEntry = key.flatMap {
                 dictionaryMetadata[$0]
             }
@@ -255,7 +261,7 @@ public struct SmartRouter: Sendable {
         }
 
         for (index, option) in dictionary.options.enumerated() {
-            if let key = surfaceKey(option.text),
+            if let key = surfaceKey(option.text, target: target),
                 modelKeys.contains(key)
             {
                 continue
@@ -273,8 +279,8 @@ public struct SmartRouter: Sendable {
         return TranslationResult(options: options)
     }
 
-    private static func surfaceKey(_ text: String) -> String? {
-        DictionarySurface.normalize(text)?.lowercased()
+    private static func surfaceKey(_ text: String, target: TranslationTarget) -> String? {
+        DictionarySurface.normalize(text, target: target)?.lowercased()
     }
 
     private enum FusionWeights {

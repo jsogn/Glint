@@ -14,5 +14,8 @@
   "sourceDate": "2026-10-20T02:25:07Z",
   "sourceChecksum": "d1ecbdf9ee2b920afb6f430ca6b6bb9f559588cf0dff86e04bd255f9390843cc",
   "coreUpdateKind": "ecdict",
-  "summary": "补充英语词频和义项排序，让多义词结果更自然。"
+  "summary": "补充英语词频和义项排序，让多义词结果更自然。",
+  "translationTargets": ["en"],
+  "role": "fallback",
+  "priority": 1
 }

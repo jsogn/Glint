@@ -18,6 +18,8 @@ public final class MainWindowModel {
     public internal(set) var isLoadingInputMethodSupport = false
     public internal(set) var isUpdatingInputMethodSupport = false
     public internal(set) var inputMethodSupportError: String?
+    public var dictionaryTargets: Set<TranslationTarget> = []
+    public var hasDictionary: Bool { dictionaryTargets.contains(translationTarget) }
     public internal(set) var installedPlugins: [PluginManifest] = []
     public internal(set) var isLoadingPlugins = false
     public internal(set) var availablePlugins: [PluginManifest] = []

@@ -61,7 +61,7 @@ final class GenericSQLiteDictionaryTests: XCTestCase {
         )
     }
 
-    func testSchemaWithoutPartOfSpeechColumnStillWorks() async throws {
+    func testMultilingualLookupWithoutPartOfSpeechColumn() async throws {
         let databaseURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(
                 "GlintGenericNoPOS-\(UUID().uuidString).sqlite3"
@@ -87,7 +87,9 @@ final class GenericSQLiteDictionaryTests: XCTestCase {
                   source_order INTEGER
                 );
                 INSERT INTO entries VALUES
-                  ('设计', 'design', 'zh-Hans', 'en', 10, 1);
+                  ('设计', 'design', 'zh-Hans', 'en', 10, 1),
+                  ('设计', 'conception', 'zh-Hans', 'fr', 10, 1),
+                  ('设计', 'Entwurf', 'zh-Hans', 'de', 10, 1);
                 """,
                 nil,
                 nil,
@@ -103,13 +105,21 @@ final class GenericSQLiteDictionaryTests: XCTestCase {
             GenericSQLiteDictionary(
                 databaseURL: databaseURL,
                 sourceLanguage: "zh-Hans",
-                targetLanguage: "en"
+                targetLanguages: ["en", "fr"]
             )
         )
-        let result = try await dictionary.lookup(Candidate(text: "设计"))
-
-        XCTAssertEqual(result?.text, "design")
-        XCTAssertEqual(result?.options.first?.partsOfSpeech, [])
+        let candidate = Candidate(text: "设计")
+        let english = try await dictionary.lookup(candidate)
+        XCTAssertEqual(english?.text, "design")
+        XCTAssertEqual(english?.options.first?.partsOfSpeech, [])
+        let french = try await dictionary.lookup(
+            TranslationRequest(candidate: candidate, direction: .simplifiedChineseToFrench)
+        )
+        XCTAssertEqual(french?.text, "conception")
+        let german = try await dictionary.lookup(
+            TranslationRequest(candidate: candidate, direction: .simplifiedChineseToGerman)
+        )
+        XCTAssertNil(german, "Rows outside the configured targets must not participate")
     }
 
     func testSchemaWithoutRankingColumnsIsRejected() throws {

@@ -3,7 +3,35 @@
 - 最近核对：2026-10-31
 - 目标：筛选可用于离线安装的词典来源
 - 判断标准：中文-英文覆盖、许可证、数据格式、质量、可再分发性
-- 目标语言边界：当前内置词典只服务英语目标；其他目标语言不使用 SQLite 词典
+- 目标语言边界：内置词典仅提供中译英。可选词典可声明 Glint 已支持的其他目标语言。
+
+## sqlite-v1
+
+可选词典沿用插件目录中的 `manifest.json` 和 `dictionary.sqlite3`。
+以下是中译法、中译德共用一个数据库时的配置片段。
+
+```json
+{
+  "runtime": "sqlite-v1",
+  "translationTargets": ["fr", "de"],
+  "role": "fallback",
+  "priority": 10
+}
+```
+
+- `entries` 表需要 `source`、`target`、`frequency`、`source_order`、`source_lang`
+  和 `target_lang`。源语言为 `zh-Hans`，目标语言代码须与配置一致。
+  旧词典未声明 `translationTargets` 时只支持英语。模型的默认语言范围保持不变。
+- 安装时，目录与压缩包可分别提供 `translationTargets`、`role`、`priority`。
+  同一字段只在一处声明时保留该值，两处声明冲突时取消安装并保留原词典。
+  目标语言按集合比较，顺序不影响匹配。下载地址、版本和校验值仍以目录为准。
+- `authoritative` 合并主要来源的命中结果。没有命中时，依次查询 `fallback`
+  来源，取第一个有效结果。可选词典默认使用 `fallback`。
+- 同类来源按 `priority` 从小到大查询，相同时按插件 ID 排序。省略时沿用目录顺序。
+  优先级决定查询顺序。主词典合并后按译文得分排序，同分按文本排序。
+  沿用原有评分规则，`priority` 从 10 起不再提供额外加分。
+- 内置 CC-CEDICT 与 ECDICT 继续使用原有英语引擎。同 ID 更新只替换方向匹配的
+  词典数据，保留内置的角色与优先级。
 
 ## 已接入
 

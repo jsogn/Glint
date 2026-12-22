@@ -18,15 +18,7 @@ final class TranslationLanguageTests: XCTestCase {
         for target in TranslationTarget.allCases {
             let isEnglish = target == .english
             XCTAssertEqual(
-                target.supportsDictionaryRouting,
-                isEnglish
-            )
-            XCTAssertEqual(
                 target.supportsPartsOfSpeech,
-                isEnglish
-            )
-            XCTAssertEqual(
-                target.supportsMultipleMeanings,
                 isEnglish
             )
             XCTAssertEqual(

@@ -16,14 +16,27 @@ public final class GenericSQLiteDictionary: DictionaryEngine, @unchecked Sendabl
     private var statement: OpaquePointer?
     private let lock = OSAllocatedUnfairLock()
     private let sourceLanguage: String
-    private let targetLanguage: String
+    private let targetLanguages: Set<String>
     private let sqliteTransient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
-    public init?(
+    public convenience init?(
         databaseURL: URL,
         sourceLanguage: String,
         targetLanguage: String
     ) {
+        self.init(
+            databaseURL: databaseURL,
+            sourceLanguage: sourceLanguage,
+            targetLanguages: [targetLanguage]
+        )
+    }
+
+    public init?(
+        databaseURL: URL,
+        sourceLanguage: String,
+        targetLanguages: Set<String>
+    ) {
+        guard !targetLanguages.isEmpty else { return nil }
         guard Self.isCompatible(databaseURL: databaseURL) else { return nil }
         let openResult = sqlite3_open_v2(
             databaseURL.path,
@@ -67,7 +80,7 @@ public final class GenericSQLiteDictionary: DictionaryEngine, @unchecked Sendabl
             return nil
         }
         self.sourceLanguage = sourceLanguage
-        self.targetLanguage = targetLanguage
+        self.targetLanguages = targetLanguages
     }
 
     deinit {
@@ -123,9 +136,16 @@ public final class GenericSQLiteDictionary: DictionaryEngine, @unchecked Sendabl
         ])
     }
 
+    public func supports(_ direction: TranslationDirection) async -> Bool {
+        direction.source.rawValue == sourceLanguage
+            && targetLanguages.contains(direction.target.rawValue)
+    }
+
     public func lookup(
         _ request: TranslationRequest
     ) async throws -> TranslationResult? {
+        guard await supports(request.direction) else { return nil }
+        let targetLanguage = request.direction.target.rawValue
         let source = request.candidate.text.trimmingCharacters(
             in: .whitespacesAndNewlines
         )

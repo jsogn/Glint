@@ -66,6 +66,9 @@ final class PluginManifestTests: XCTestCase {
             PluginManifest.self,
             from: Data(json.utf8)
         )
+        XCTAssertEqual(manifest.availableTranslationTargets, [.english])
+        XCTAssertNil(manifest.role)
+        XCTAssertNil(manifest.priority)
         XCTAssertEqual(manifest.id, "dict-cedict")
         XCTAssertEqual(manifest.type, .dictionary)
         XCTAssertEqual(manifest.source, .bundled)
@@ -76,6 +79,28 @@ final class PluginManifestTests: XCTestCase {
             manifest.modelscopeURL,
             URL(string: "https://modelscope.cn/models/example/dictionary")
         )
+    }
+
+    func testDictionaryRoutingFieldsRoundTrip() throws {
+        let json = """
+            {
+              "id": "travel", "type": "dictionary", "name": "Travel", "version": "1",
+              "runtime": "sqlite-v1", "sizeBytes": 1, "sha256": "abc",
+              "url": "https://example.invalid/travel.zip", "license": "MIT",
+              "minRAMBytes": 0, "source": "local", "translationTargets": ["fr", "de"],
+              "role": "authoritative", "priority": 3
+            }
+            """
+        let decoder = JSONDecoder()
+        let manifest = try decoder.decode(PluginManifest.self, from: Data(json.utf8))
+        XCTAssertEqual(manifest.availableTranslationTargets, [.french, .german])
+        XCTAssertEqual(manifest.supportedDirections, [.simplifiedChineseToFrench, .simplifiedChineseToGerman])
+        XCTAssertEqual(manifest.role, .authoritative)
+        XCTAssertEqual(manifest.priority, 3)
+        let encoded = try JSONEncoder().encode(manifest)
+        XCTAssertEqual(try decoder.decode(PluginManifest.self, from: encoded), manifest)
+        let invalid = json.replacingOccurrences(of: "authoritative", with: "unknown")
+        XCTAssertThrowsError(try decoder.decode(PluginManifest.self, from: Data(invalid.utf8)))
     }
 
     func testPluginVersionComparison() {

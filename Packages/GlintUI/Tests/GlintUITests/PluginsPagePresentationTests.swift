@@ -31,15 +31,24 @@ final class PluginsPagePresentationTests: XCTestCase {
         )
     }
 
+    func testDictionaryLabelUsesDeclaredLanguagesOrLegacyEnglish() {
+        XCTAssertEqual(
+            pluginLanguageCapabilityLabel(for: manifest(type: .dictionary, targets: [.german, .french, .german])),
+            "词典语言：法语、德语"
+        )
+        XCTAssertEqual(pluginLanguageCapabilityLabel(for: manifest(type: .dictionary, targets: nil)), "词典语言：英语")
+    }
+
     private func manifest(
+        type: PluginKind = .translation,
         targets: [TranslationTarget]?
     ) -> PluginManifest {
         PluginManifest(
             id: "translation-test",
-            type: .translation,
+            type: type,
             name: "Test Model",
             version: "1.0",
-            runtime: "mlx",
+            runtime: type == .dictionary ? "sqlite-v1" : "mlx",
             sizeBytes: 1,
             sha256: "test",
             url: URL(string: "https://example.invalid/model")!,

@@ -1,12 +1,12 @@
 import Foundation
 
 public enum DictionarySurface {
-    public static func split(_ text: String) -> [String] {
+    public static func split(_ text: String, target: TranslationTarget = .english) -> [String] {
         text.split(separator: ";")
-            .compactMap { normalize(String($0)) }
+            .compactMap { normalize(String($0), target: target) }
     }
 
-    public static func normalize(_ text: String) -> String? {
+    public static func normalize(_ text: String, target: TranslationTarget = .english) -> String? {
         var value = text.trimmingCharacters(in: .whitespacesAndNewlines)
         while let opening = value.firstIndex(of: "(") {
             guard let closing = value[opening...].firstIndex(of: ")") else {
@@ -18,6 +18,10 @@ public enum DictionarySurface {
         }
         value = value.split(whereSeparator: \.isWhitespace)
             .joined(separator: " ")
+        guard target == .english else {
+            guard !value.isEmpty, target.allowsHanOutput || !containsHan(value) else { return nil }
+            return value
+        }
         for prefix in ["to ", "the ", "a ", "an ", "be ", "of "] {
             if value.lowercased().hasPrefix(prefix) {
                 value = String(value.dropFirst(prefix.count))
@@ -66,7 +70,7 @@ public enum DictionarySurface {
         return lastWord.count >= 4 && lastWord.filter { $0 == "." }.count >= 2
     }
 
-    public static func penalty(for text: String) -> Double {
+    public static func penalty(for text: String, target: TranslationTarget = .english) -> Double {
         let words = text.split(whereSeparator: \.isWhitespace)
         var penalty = min(
             0.20,
@@ -76,7 +80,7 @@ public enum DictionarySurface {
             0.12,
             max(0, Double(text.count - 28)) * 0.005
         )
-        if text.lowercased().hasPrefix("surname ") {
+        if target == .english, text.lowercased().hasPrefix("surname ") {
             penalty += 0.25
         }
         return penalty
@@ -84,13 +88,13 @@ public enum DictionarySurface {
 
     /// Dictionary glosses are not always concise translations.
     /// Keep compact surfaces and reject prose that would read as a definition.
-    public static func isDisplayable(_ text: String) -> Bool {
+    public static func isDisplayable(_ text: String, target: TranslationTarget = .english) -> Bool {
         let words = text.split(whereSeparator: \.isWhitespace)
+        guard text.count <= 48, words.count <= 8 else { return false }
+        guard target == .english else { return true }
         let value = text.lowercased()
         let paddedValue = " \(value) "
-        return text.count <= 48
-            && words.count <= 8
-            && !explanatoryPrefixes.contains(where: value.hasPrefix)
+        return !explanatoryPrefixes.contains(where: value.hasPrefix)
             && !explanatoryFragments.contains(where: paddedValue.contains)
             && !hasExplanatoryAppositive(value)
     }
