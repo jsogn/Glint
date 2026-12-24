@@ -2,6 +2,12 @@ import XCTest
 @testable import GlintCore
 
 final class DictionarySurfaceTests: XCTestCase {
+    func testSpanishSurfacesDoNotAssumeCEDICTAnnotations() {
+        for value in ["apellido García", "clasificador para documentos", "a veces", "¿qué tal?", "¡Buenos días!"] {
+            XCTAssertEqual(DictionarySurface.normalize(value, target: .spanish), value)
+        }
+    }
+
     func testRemovesParentheticalMetadataAndUnclosedTail() {
         XCTAssertEqual(
             DictionarySurface.normalize(

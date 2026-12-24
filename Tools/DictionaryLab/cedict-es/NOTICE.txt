@@ -1,0 +1,29 @@
+CEDICT Translations — Spanish dictionary
+
+Upstream project: jmjm93/cedict-translations
+https://github.com/jmjm93/cedict-translations
+Revision: f6624002f668c5a42435016ebee11fd1527d3474
+
+Derived from CC-CEDICT, published by MDBG and its contributors:
+https://cc-cedict.org/
+Source release: 2026-08-07T08:04:28Z
+
+The Chinese headwords, pinyin and entry structure originate in CC-CEDICT.
+The Spanish definitions were machine-translated by the CEDICT Translations
+project; only a small sample was reviewed by its author. They have not been
+reviewed entry by entry and may contain inaccurate or awkward translations.
+
+Glint changes: conversion to SQLite with simplified and traditional lookup
+keys, omission of pinyin, grouping and deduplication of senses in source
+order, removal of usage notes, classifier labels, surname annotations and
+cross-references, and normalization of parentheses and negation.
+Glint did not generate new Spanish translations.
+The database contains no Spanish frequency or part-of-speech data.
+
+This dictionary data and the derived SQLite database are distributed under
+Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0).
+https://creativecommons.org/licenses/by-sa/4.0/
+https://creativecommons.org/licenses/by-sa/4.0/legalcode
+Retain attribution to both CC-CEDICT and CEDICT Translations, indicate changes,
+and distribute adapted dictionary data under the same license.
+See LICENSE.txt for the upstream license notice.
