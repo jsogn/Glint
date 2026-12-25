@@ -93,6 +93,26 @@
       "summary": "速度较快、表达自然，适合更看重翻译质量的场景。",
       "revision": "b69878e8e8de7a0010e4bd00bca9ad4e8e6280da",
       "source": "catalog"
+    },
+    {
+      "id": "dict-cedict-es",
+      "type": "dictionary",
+      "name": "CEDICT 西语词典",
+      "version": "0.1.0",
+      "runtime": "sqlite-v1",
+      "sizeBytes": 5260565,
+      "sha256": "bca3538651e010fb210b932e62c24200688aa516247a22d64ad062f59369d755",
+      "url": "https://github.com/jsogn/Glint/releases/download/dict-cedict-es-v0.1.0/dict-cedict-es-0.1.0.zip",
+      "license": "CC-BY-SA-4.0",
+      "minRAMBytes": 0,
+      "source": "catalog",
+      "sourceDate": "2026-08-07T08:04:28Z",
+      "sourceChecksum": "6f19e941b8ac75917201f3ddd0973b12db3457f032119cf4e7b598fe3c8de2f6",
+      "revision": "f6624002f668c5a42435016ebee11fd1527d3474",
+      "translationTargets": ["es"],
+      "summary": "中文到西班牙语的离线词典。释义由机器翻译生成，未经逐条人工校对。",
+      "role": "authoritative",
+      "priority": 2
     }
   ]
 }
