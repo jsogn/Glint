@@ -137,6 +137,21 @@ OPUS-MT 模型数据与 App 分开发布：
 
 模型包不得包含动态库、可执行文件、脚本或符号链接。
 
+## 可选词典发布
+
+西语词典使用独立的 `dict-cedict-es-v<版本>` 标签。**Latest 保留给 Glint 应用**。
+应用更新检查和下载页都读取 GitHub Latest。词典标签无法作为应用版本号解析。
+
+1. 确认 [插件清单](../Tools/DictionaryLab/cedict-es/manifest.json) 的版本、标签和文件名一致。
+   按[词典文档](DICTIONARY-SOURCES.md#cedict-西语词典可选)生成并验证完整包。
+2. 将已测 ZIP 和对应的 `.sha256` 作为独立 Release 附件。使用 GitHub CLI 时显式指定
+   `gh release create` 的 [`--latest=false`](https://cli.github.com/manual/gh_release_create) 选项。
+   发布后核实 `/releases/latest` 仍指向应用版本。不要用 `v*` 标签触发应用发布工作流。
+3. 保留同一份已测 ZIP，待附件可下载后运行
+   `python3 Tools/DictionaryLab/build_spanish_dictionary.py --register`。
+   脚本会核对包内清单与线上、线下 ZIP 摘要，验证通过才更新 `Resources/catalog.json`。
+   检查目录差异，随下一版应用分发。脚本不会上传文件，ZIP 和数据库均不加入 Git。
+
 ## TCC 与本地测试
 
 - `scripts/build.sh` 使用固定的 ad-hoc designated requirement。

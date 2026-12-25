@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import GlintCore
+import GlintDictionary
 import XCTest
 @testable import GlintPlugins
 
@@ -1189,6 +1190,68 @@ final class PluginCatalogServiceTests: XCTestCase {
 
         try await service.uninstall(id: installed.id)
 
+        let remaining = await manager.installedPlugin(id: installed.id)
+        XCTAssertNil(remaining)
+    }
+
+    func testOptionalSpanishArchiveInstallsQueriesAndUninstalls() async throws {
+        var repo = URL(fileURLWithPath: #filePath)
+        for _ in 0..<5 { repo.deleteLastPathComponent() }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        var catalog = repo.appendingPathComponent("build/cedict-es/catalog.json")
+        if !FileManager.default.fileExists(atPath: catalog.path) {
+            // A clean checkout (including CI) uses the same packager with an offline sample.
+            let fixture = root.appendingPathComponent("fixture")
+            let generator = Process()
+            generator.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+            generator.currentDirectoryURL = repo
+            generator.arguments = [
+                "python3", "-B", "Tools/DictionaryLab/test_build_spanish_dictionary.py", "--fixture", fixture.path,
+            ]
+            try generator.run()
+            generator.waitUntilExit()
+            XCTAssertEqual(generator.terminationStatus, 0)
+            catalog = fixture.appendingPathComponent("catalog.json")
+        }
+        let manager = PluginManager(baseDirectory: root)
+        let service = PluginCatalogService(manager: manager)
+        let plugins = try await service.fetchCatalog(from: catalog)
+        let entry = try XCTUnwrap(plugins.first { $0.id == "dict-cedict-es" && $0.url.isFileURL })
+        let installed = try await service.install(entry)
+        XCTAssertEqual(installed.source, .catalog)
+        XCTAssertEqual(installed.translationTargets, [.spanish])
+        XCTAssertEqual(installed.role, .authoritative)
+        XCTAssertEqual(installed.priority, 2)
+
+        let directory = await manager.pluginDirectory(for: installed.id)
+        let dictionary = try XCTUnwrap(
+            GenericSQLiteDictionary(
+                databaseURL: directory.appendingPathComponent(GenericSQLiteDictionary.databaseName),
+                sourceLanguage: "zh-Hans",
+                targetLanguage: "es"
+            )
+        )
+        let router = DictionaryRouter(routes: [
+            DictionaryRoute(
+                id: installed.id, priority: 2, directions: [.simplifiedChineseToSpanish], engine: dictionary
+            )
+        ])
+        for (term, expected) in [
+            ("学校", "escuela"), ("學校", "escuela"), ("早上好", "¡Buenos días!"),
+            ("主机名", "nombre de host"), ("设计", "planear"), ("办", "oficina"),
+            ("打开天窗说亮话", "no andarse con rodeos"), ("结合律", "ley asociativa （xy）z = x（yz）"),
+        ] {
+            let request = TranslationRequest(candidate: Candidate(text: term), direction: .simplifiedChineseToSpanish)
+            let result = await router.lookup(request)
+            XCTAssertTrue(result?.options.contains { $0.text == expected } == true, term)
+        }
+        let english = try await dictionary.lookup(
+            TranslationRequest(candidate: Candidate(text: "学校"), direction: .simplifiedChineseToEnglish)
+        )
+        XCTAssertNil(english)
+        try await service.uninstall(id: installed.id)
         let remaining = await manager.installedPlugin(id: installed.id)
         XCTAssertNil(remaining)
     }

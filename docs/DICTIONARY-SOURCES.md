@@ -35,6 +35,42 @@
 
 ## 已接入
 
+### CEDICT 西语词典（可选）
+
+[CEDICT Translations](https://github.com/jmjm93/cedict-translations) 将 CC-CEDICT
+的英文释义机器翻译为西班牙语，未经逐条人工校对。数据及转换后的 SQLite 沿用
+CC BY-SA 4.0。固定版本、源文件摘要及归属声明见
+[`Tools/DictionaryLab/cedict-es`](../Tools/DictionaryLab/cedict-es)。
+
+插件使用 `sqlite-v1`，只声明中译西。上架后可在“插件与模型”的词典列表安装或卸载。
+不随 App 内置，未安装时中译西继续使用模型。安装后沿用用户的翻译偏好和原有回退流程。
+
+#### 构建与验证
+
+在仓库根目录运行，使用 Python 3 标准库。已有固定版本的源文件时可加
+`--input /path/to/cedict_es.u8` 离线构建。
+
+```bash
+python3 Tools/DictionaryLab/build_spanish_dictionary.py
+zsh scripts/test_python_tools.sh
+swift test --package-path Packages/GlintPlugins --filter testOptionalSpanishArchive
+```
+
+构建时校验源文件 SHA-256、语言、许可和词条数，为简繁词形建立查询记录。
+转换器按 `/` 保留义项组，逐项去重。Glint 读取后再展开组内的 `;`，同一组的多个译法只占用一个查询名额。
+
+- 去除用法注释时保留否定词。公式和词尾中紧连的括号改用全角，避免显示时被当成注释删除。
+- 只移除拉丁专名后重复的中文名及注音，跳过缺少独立译文的引用。
+- 无其他释义且词条没有 `fig.` 标注时，才采用可独立展示的简短 `lit.` 直译。
+
+产物写入 `build/cedict-es/`。ZIP 内含清单、数据库、来源记录、许可证和变更说明。
+`provenance.json` 记录源文件与数据库的摘要，安装时按目录中的 SHA-256 校验整个 ZIP。
+开发时可将 `GLINT_PLUGIN_CATALOG_URL` 指向本机 `catalog.json` 的绝对 `file://` URL。
+
+安装测试优先使用已构建的完整包。干净检出时（包括 CI）会用 Python 测试中的小样本
+在临时目录离线打包，再用正式安装器和词典路由验证安装、多释义、语言隔离及卸载。
+发布前请用完整词表重新构建并运行上述测试，按[词典发布流程](RELEASE-PLAN.md#可选词典发布)上架。
+
 ### CC-CEDICT
 
 - 来源：[CC-CEDICT](https://cc-cedict.org/)
