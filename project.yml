@@ -73,6 +73,7 @@ targets:
       properties:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        LSUIElement: true
     entitlements:
       path: App/Glint/Glint.entitlements
     settings:

@@ -139,6 +139,10 @@ public final class TranslationLanguageCoordinator {
         pendingResume = false
     }
 
+    public var hasPendingResume: Bool {
+        pendingResume
+    }
+
     private func prepare(
         target: TranslationTarget,
         modelID: String,

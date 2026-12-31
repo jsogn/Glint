@@ -209,6 +209,9 @@ public actor TranslationRuntime: TranslationEngine {
                     return result
                 }
             } catch {
+                if TaskCancellation.isCancellation(error) {
+                    throw CancellationError()
+                }
                 lastError = error.localizedDescription
                 runtimeLogger.error(
                     "translate failed target=\(request.direction.target.rawValue, privacy: .public) error=\(error.localizedDescription, privacy: .public)"

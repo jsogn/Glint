@@ -23,11 +23,15 @@ extension AppDelegate {
             windowModel.translationReadiness
                 == .ready(windowModel.translationTarget)
         else {
+            if case .failed = windowModel.translationReadiness {
+                shouldStartMonitoringAfterSystemTranslationRecovery = true
+            }
             if requestPermissionIfNeeded {
                 showMainWindow()
             }
             return
         }
+        shouldStartMonitoringAfterSystemTranslationRecovery = false
         guard sessionState == .idle else { return }
         refreshPermissionState()
         if !windowModel.accessibilityGranted,
@@ -97,6 +101,60 @@ extension AppDelegate {
             let events = await self.environment.monitoringSession.events
             for await event in events {
                 self.handleSessionEvent(event)
+            }
+        }
+    }
+
+    func handleSystemTranslationDriverReady() {
+        guard systemTranslationRecoveryTask == nil else { return }
+        guard
+            windowModel.activeModelID
+                == SystemTranslationModel.appleTranslationID
+        else {
+            return
+        }
+        systemTranslationRecoveryTask = Task { [weak self] in
+            guard let self else { return }
+            if let startupPreparationTask = self.startupPreparationTask {
+                await startupPreparationTask.value
+            }
+            defer { self.systemTranslationRecoveryTask = nil }
+            guard !Task.isCancelled,
+                !self.windowModel.isPreparingMonitoring,
+                self.windowModel.activeModelID
+                    == SystemTranslationModel.appleTranslationID,
+                case .failed(let target, _) =
+                    self.windowModel.translationReadiness,
+                target == self.windowModel.translationTarget
+            else {
+                return
+            }
+            let readiness =
+                await self.translationLanguageCoordinator
+                .prepareCurrentConfiguration()
+            guard !Task.isCancelled else { return }
+            guard
+                readiness
+                    == .ready(self.windowModel.translationTarget)
+            else {
+                if readiness != .superseded {
+                    self.windowModel.updateTranslationReadiness(readiness)
+                }
+                return
+            }
+            self.windowModel.updateTranslationReadiness(readiness)
+            let shouldStartMonitoring =
+                self.shouldStartMonitoringAfterSystemTranslationRecovery
+                || self.translationLanguageCoordinator.hasPendingResume
+            self.shouldStartMonitoringAfterSystemTranslationRecovery =
+                false
+            if shouldStartMonitoring {
+                self.translationLanguageCoordinator.cancelPendingResume()
+                if !self.windowModel.isMonitoring,
+                    self.sessionState == .idle
+                {
+                    self.startMonitoring(requestPermissionIfNeeded: false)
+                }
             }
         }
     }

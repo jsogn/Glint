@@ -738,6 +738,57 @@ final class TranslationChoiceMonitoringTests: XCTestCase {
         XCTAssertNil(recorder.latest?.first?.translation)
     }
 
+    func testRetryableTranslationFailureRetriesSameDwellingCandidate()
+        async throws
+    {
+        let translation = FailOnceInsertionTranslation()
+        let controller = MonitoringController(
+            router: SmartRouter(
+                dictionary: EmptyInsertionDictionary(),
+                translation: translation
+            ),
+            inputSource: InsertionInputSource(),
+            focus: InsertionFocus(),
+            candidateReaders: InsertionCandidateRouter(),
+            accessibilityIsTrusted: { true },
+            secureInputIsEnabled: { false }
+        )
+        let recorder = PresentationRecorder()
+        let events = await controller.events
+        let collector = Task {
+            for await event in events {
+                if case .results(
+                    let presentations,
+                    _,
+                    _,
+                    _,
+                    _,
+                    _,
+                    _,
+                    _
+                ) = event {
+                    recorder.record(presentations)
+                }
+            }
+        }
+        defer { collector.cancel() }
+
+        try await settleCandidateDwell(controller)
+        _ = await controller.tick()
+        try await waitUntil {
+            translation.callCount == 1 && recorder.recordedCount >= 1
+        }
+        XCTAssertNil(recorder.latest?.first?.translation)
+
+        try await Task.sleep(for: .milliseconds(300))
+        _ = await controller.tick()
+        try await waitUntil {
+            recorder.latest?.first?.translation == "recovered"
+        }
+
+        XCTAssertEqual(translation.callCount, 2)
+    }
+
     func testResultsCarryFocusedInputCaretRect() async throws {
         let writer = RecordingTranslationTextWriter()
         let controller = MonitoringController(
@@ -1145,6 +1196,35 @@ private struct MissingInsertionTranslation: TranslationEngine {
         _ request: TranslationRequest
     ) async throws -> TranslationResult? {
         nil
+    }
+}
+
+private final class FailOnceInsertionTranslation:
+    TranslationEngine, @unchecked Sendable
+{
+    private let calls = OSAllocatedUnfairLock(initialState: 0)
+
+    var callCount: Int {
+        calls.withLock { $0 }
+    }
+
+    func supports(
+        _ direction: TranslationDirection
+    ) async -> Bool {
+        true
+    }
+
+    func translate(
+        _ request: TranslationRequest
+    ) async throws -> TranslationResult? {
+        let call = calls.withLock { count -> Int in
+            count += 1
+            return count
+        }
+        if call == 1 {
+            throw CancellationError()
+        }
+        return TranslationResult(text: "recovered")
     }
 }
 

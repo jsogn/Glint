@@ -69,6 +69,7 @@ public final class SystemTranslationCoordinator: ObservableObject {
                 SystemTranslationAvailability
             ) -> Void
         )?
+    public var onDriverReady: (@MainActor (TranslationDirection) -> Void)?
     var currentSessionGeneration: UInt64 { sessionGeneration }
     public private(set) var currentDirection: TranslationDirection
 
@@ -488,6 +489,7 @@ public final class SystemTranslationCoordinator: ObservableObject {
         self.driver = driver
         shouldStop = false
         resumeDriverWaiters()
+        onDriverReady?(currentDirection)
         while !shouldStop,
             !Task.isCancelled,
             generation == sessionGeneration

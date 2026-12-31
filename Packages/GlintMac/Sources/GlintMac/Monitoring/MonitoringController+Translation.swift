@@ -5,6 +5,11 @@ import GlintCore
 import OSLog
 
 extension MonitoringController {
+    static let translationRetryDelays: [Duration] = [
+        .milliseconds(250),
+        .milliseconds(800),
+    ]
+
     func startTranslation(
         candidates: [Candidate],
         selectedIndex: Int,
@@ -68,7 +73,7 @@ extension MonitoringController {
                 maximumTranslationCount: maximumCount,
                 hasDictionary: hasDictionary
             )
-            let presentations = await CandidateTranslationPipeline.translate(
+            let batch = await CandidateTranslationPipeline.translateBatch(
                 translationCandidates,
                 selectedIndex: pipelineSelectedIndex,
                 selectionIsExact: pipelineSelectionIsExact,
@@ -97,7 +102,8 @@ extension MonitoringController {
             )
             guard !Task.isCancelled else { return }
             await self?.completeTranslation(
-                presentations,
+                batch.presentations,
+                hasRetryableFailure: batch.hasRetryableFailure,
                 highlight: highlight,
                 revision: revision,
                 inputCaretRect: inputCaretRect,
@@ -171,6 +177,7 @@ extension MonitoringController {
 
     func completeTranslation(
         _ translations: [CandidateTranslationPresentation],
+        hasRetryableFailure: Bool = false,
         highlight: CandidateRegion,
         revision: UInt64,
         inputCaretRect: CGRect?,
@@ -227,6 +234,12 @@ extension MonitoringController {
         if !hasTranslatedResults {
             emitStatus("有候选，但未找到可靠翻译")
         }
+        if hasRetryableFailure {
+            scheduleTranslationRetry(for: revision)
+        } else {
+            translationFailureCount = 0
+            translationRetryNotBefore = nil
+        }
         let latestSelectedIndex = selectedCandidateIndex ?? 0
         let presentations = translations.map { item in
             CandidateTranslationPresentation(
@@ -264,6 +277,21 @@ extension MonitoringController {
         publishInsertionOffer(
             from: presentations,
             revision: revision
+        )
+    }
+
+    private func scheduleTranslationRetry(for revision: UInt64) {
+        guard revision == typingTracker.revision,
+            typingTracker.isDwelling,
+            translationFailureCount < Self.translationRetryDelays.count
+        else {
+            return
+        }
+        let delay = Self.translationRetryDelays[translationFailureCount]
+        translationFailureCount += 1
+        handledRevision = nil
+        translationRetryNotBefore = ContinuousClock.now.advanced(
+            by: delay
         )
     }
 }

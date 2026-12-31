@@ -195,6 +195,38 @@ final class TranslationRuntimeTests: XCTestCase {
         XCTAssertEqual(resolverCalls.withLock { $0 }, 0)
     }
 
+    func testSystemTranslationCancellationIsNotStoredAsFailure() async {
+        let runtime = TranslationRuntime(
+            systemEngine: StubTranslationEngine(
+                error: CancellationError()
+            ),
+            modelResolver: { _ in nil }
+        )
+
+        _ = await runtime.prepare(
+            modelID: SystemTranslationModel.appleTranslationID,
+            direction: .simplifiedChineseToEnglish
+        )
+        do {
+            _ = try await runtime.translate(
+                TranslationRequest(
+                    candidate: Candidate(
+                        text: "你好",
+                        kind: .word
+                    ),
+                    direction: .simplifiedChineseToEnglish
+                )
+            )
+            XCTFail("Cancellation must be propagated")
+        } catch is CancellationError {
+            // Expected.
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+        let lastError = await runtime.lastError
+        XCTAssertNil(lastError)
+    }
+
     func testOnlineOPUSModelDataLoadsWithBundledRuntime() async throws {
         let repositoryRoot = repositoryRoot()
         let modelDirectory = repositoryRoot.appendingPathComponent(

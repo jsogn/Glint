@@ -40,6 +40,8 @@ public actor MonitoringController {
     var dwellConfirmedAtNanoseconds: UInt64?
     var translationAttempts: UInt64 = 0
     var cancelledTranslationAttempts: UInt64 = 0
+    var translationFailureCount = 0
+    var translationRetryNotBefore: ContinuousClock.Instant?
     var lastPermissionCheck: UInt64 = 0
     var lastStatus = ""
     var cachedInputSource: ActiveInputSource?

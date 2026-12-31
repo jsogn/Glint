@@ -48,6 +48,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var systemSettingsTerminationObserver: NSObjectProtocol?
     var systemSettingsReturnPolicy = SystemSettingsReturnPolicy()
     var startupPreparationTask: Task<Void, Never>?
+    var systemTranslationRecoveryTask: Task<Void, Never>?
+    var shouldStartMonitoringAfterSystemTranslationRecovery = false
     var translationConfigurationSyncTask: Task<Void, Never>?
     var shouldStartMonitoringAfterPreparation = false
     var shouldRequestPermissionAfterPreparation = false
@@ -277,6 +279,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     requestPermissionIfNeeded: shouldRequestPermission
                 )
             } else {
+                if shouldStartMonitoringAfterPreparation,
+                    case .failed = windowModel.translationReadiness
+                {
+                    shouldStartMonitoringAfterSystemTranslationRecovery =
+                        true
+                }
                 shouldStartMonitoringAfterPreparation = false
                 shouldRequestPermissionAfterPreparation = false
                 updateStatusItem(isMonitoring: windowModel.isMonitoring)
@@ -333,6 +341,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         automaticAppUpdateCheckTask?.cancel()
+        systemTranslationRecoveryTask?.cancel()
         environment.systemTranslationCoordinator.shutdown()
         if let selectedInputSourceObserver {
             DistributedNotificationCenter.default()
@@ -393,6 +402,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func configureWindowModel() {
         windowPreferencesContext.windowModel = windowModel
+        environment.systemTranslationCoordinator.onDriverReady = {
+            [weak self] _ in
+            self?.handleSystemTranslationDriverReady()
+        }
         windowPreferencesContext.updateStatusItemVisibility = {
             [weak self] in
             self?.updateStatusItemVisibility()

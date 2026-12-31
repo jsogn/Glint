@@ -250,8 +250,16 @@ extension MonitoringController {
             ) {
                 return interval
             }
-        case .observing:
-            break
+        case .observing(let revision):
+            if typingTracker.isDwelling,
+                handledRevision == nil
+            {
+                _ = handleDwellingActivity(
+                    context,
+                    revision: revision,
+                    observationStartedAt: observationStartedAt
+                )
+            }
         }
         if candidateSessionActive,
             !context.changed,
@@ -358,6 +366,8 @@ extension MonitoringController {
         dwellDetectedAt = nil
         translationStartedAt = nil
         dwellConfirmedAtNanoseconds = nil
+        translationFailureCount = 0
+        translationRetryNotBefore = nil
         candidateChangedAtNanoseconds = context.timestamp
         cancelTranslationTask()
         emitCandidateChanged(revision: revision)
@@ -376,6 +386,12 @@ extension MonitoringController {
     ) -> UInt64? {
         guard handledRevision != revision else {
             return CandidatePollingPolicy.stableInterval
+        }
+        if let translationRetryNotBefore {
+            guard ContinuousClock.now >= translationRetryNotBefore else {
+                return CandidatePollingPolicy.stableInterval
+            }
+            self.translationRetryNotBefore = nil
         }
         handledRevision = revision
         dwellDetectedAt = .now

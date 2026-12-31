@@ -23,6 +23,8 @@ extension MonitoringController {
         translationStartedAt = nil
         candidateChangedAtNanoseconds = nil
         dwellConfirmedAtNanoseconds = nil
+        translationFailureCount = 0
+        translationRetryNotBefore = nil
         cancelTranslationTask()
         emitCandidateEnded(immediate: immediate)
     }

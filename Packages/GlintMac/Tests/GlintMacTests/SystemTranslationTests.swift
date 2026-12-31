@@ -865,6 +865,41 @@ final class SystemTranslationCoordinatorTests: XCTestCase {
         XCTAssertEqual(coordinator.availability, .installed)
     }
 
+    func testLateHostNotifiesDriverReady() async {
+        let coordinator = SystemTranslationCoordinator(
+            availabilityProvider: {
+                .installed
+            },
+            driverReadyTimeout: .milliseconds(20)
+        )
+        let readyDirections = OSAllocatedUnfairLock<
+            [TranslationDirection]
+        >(initialState: [])
+        coordinator.onDriverReady = { direction in
+            readyDirections.withLock { $0.append(direction) }
+        }
+
+        let isReady =
+            await coordinator.prepareInstalledSessionIfAvailable()
+        XCTAssertFalse(isReady)
+
+        let hostTask = Task {
+            await coordinator.run(
+                driver: FakeSystemTranslationDriver()
+            )
+        }
+        await waitUntil {
+            !readyDirections.withLock { $0.isEmpty }
+        }
+        XCTAssertEqual(
+            readyDirections.withLock { $0 },
+            [.simplifiedChineseToEnglish]
+        )
+
+        coordinator.shutdown()
+        await hostTask.value
+    }
+
     func testInstalledSessionPreparationWaitsForLateHost() async {
         let availability = LockedAvailability(.installed)
         let coordinator = SystemTranslationCoordinator(

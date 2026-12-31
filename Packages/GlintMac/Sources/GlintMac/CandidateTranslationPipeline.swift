@@ -4,6 +4,11 @@ import GlintCore
 enum CandidateTranslationPipeline {
     static let maximumTranslationCountRange = 1...9
 
+    struct TranslationBatch: Sendable {
+        let presentations: [CandidateTranslationPresentation]
+        let hasRetryableFailure: Bool
+    }
+
     static func translate(
         _ candidates: [Candidate],
         selectedIndex: Int,
@@ -21,13 +26,53 @@ enum CandidateTranslationPipeline {
             @Sendable ([CandidateTranslationPresentation]) async -> Void
         )? = nil
     ) async -> [CandidateTranslationPresentation] {
-        guard candidates.indices.contains(selectedIndex) else { return [] }
+        await translateBatch(
+            candidates,
+            selectedIndex: selectedIndex,
+            selectionIsExact: selectionIsExact,
+            mode: mode,
+            target: target,
+            configurationToken: configurationToken,
+            router: router,
+            memo: memo,
+            displayOptionLimit: displayOptionLimit,
+            showsPartsOfSpeech: showsPartsOfSpeech,
+            dictionaryPrefetchTasks: dictionaryPrefetchTasks,
+            cachedPrefetchResults: cachedPrefetchResults,
+            publishProgress: publishProgress
+        ).presentations
+    }
+
+    static func translateBatch(
+        _ candidates: [Candidate],
+        selectedIndex: Int,
+        selectionIsExact: Bool = true,
+        mode: TranslationMode,
+        target: TranslationTarget,
+        configurationToken: String,
+        router: SmartRouter,
+        memo: TranslationMemo,
+        displayOptionLimit: Int = 4,
+        showsPartsOfSpeech: Bool = false,
+        dictionaryPrefetchTasks: [Int: Task<TranslationResult?, Never>] = [:],
+        cachedPrefetchResults: [Int: TranslationResult] = [:],
+        publishProgress: (
+            @Sendable ([CandidateTranslationPresentation]) async -> Void
+        )? = nil
+    ) async -> TranslationBatch {
+        guard candidates.indices.contains(selectedIndex) else {
+            return TranslationBatch(
+                presentations: [],
+                hasRetryableFailure: false
+            )
+        }
         var results = [TranslationResult?](
             repeating: nil,
             count: candidates.count
         )
         var selectedWasPublished = false
-        await withTaskGroup(of: (Int, TranslationResult?).self) { group in
+        var hasRetryableFailure = false
+        await withTaskGroup(of: (Int, TranslationResult?, Bool).self) { group in
             for index in taskOrder(
                 candidateCount: candidates.count,
                 selectedIndex: selectedIndex
@@ -36,7 +81,7 @@ enum CandidateTranslationPipeline {
                 let dictionaryPrefetch = dictionaryPrefetchTasks[index]
                 let cachedResult = cachedPrefetchResults[index]
                 group.addTask {
-                    let result = await translateCandidate(
+                    let outcome = await translateCandidate(
                         candidate,
                         target: target,
                         mode: mode,
@@ -47,11 +92,14 @@ enum CandidateTranslationPipeline {
                         dictionaryPrefetch: dictionaryPrefetch,
                         cachedResult: cachedResult
                     )
-                    return (index, result)
+                    return (index, outcome.result, outcome.failed)
                 }
             }
-            for await (index, result) in group {
+            for await (index, result, failed) in group {
                 results[index] = result
+                if failed {
+                    hasRetryableFailure = true
+                }
                 if candidates.count > 1,
                     index == selectedIndex,
                     !selectedWasPublished,
@@ -74,18 +122,21 @@ enum CandidateTranslationPipeline {
                 }
             }
         }
-        return candidates.indices.map {
-            presentation(
-                for: $0,
-                candidates: candidates,
-                results: results,
-                selectedIndex: selectedIndex,
-                selectionIsExact: selectionIsExact,
-                displayOptionLimit: displayOptionLimit,
-                showsPartsOfSpeech: showsPartsOfSpeech,
-                target: target
-            )
-        }
+        return TranslationBatch(
+            presentations: candidates.indices.map {
+                presentation(
+                    for: $0,
+                    candidates: candidates,
+                    results: results,
+                    selectedIndex: selectedIndex,
+                    selectionIsExact: selectionIsExact,
+                    displayOptionLimit: displayOptionLimit,
+                    showsPartsOfSpeech: showsPartsOfSpeech,
+                    target: target
+                )
+            },
+            hasRetryableFailure: hasRetryableFailure
+        )
     }
 
     static func displayOptionLimit(
@@ -145,10 +196,10 @@ enum CandidateTranslationPipeline {
         includesAlternatives: Bool,
         dictionaryPrefetch: Task<TranslationResult?, Never>?,
         cachedResult: TranslationResult?
-    ) async -> TranslationResult? {
-        guard !Task.isCancelled else { return nil }
+    ) async -> (result: TranslationResult?, failed: Bool) {
+        guard !Task.isCancelled else { return (nil, false) }
         if let cachedResult {
-            return cachedResult
+            return (cachedResult, false)
         }
         let key = memoKey(
             candidate: candidate,
@@ -157,21 +208,25 @@ enum CandidateTranslationPipeline {
             configurationToken: configurationToken,
             includesAlternatives: includesAlternatives
         )
-        let result = try? await memo.resolve(for: key) {
-            let routed = try await router.route(
-                TranslationRequest(
-                    candidate: candidate,
-                    direction: TranslationDirection(
-                        target: target
-                    )
-                ),
-                mode: mode,
-                includesAlternatives: includesAlternatives,
-                dictionaryPrefetch: dictionaryPrefetch
-            )
-            return includesAlternatives ? routed : routed?.primaryOnly
+        do {
+            let result = try await memo.resolve(for: key) {
+                let routed = try await router.route(
+                    TranslationRequest(
+                        candidate: candidate,
+                        direction: TranslationDirection(
+                            target: target
+                        )
+                    ),
+                    mode: mode,
+                    includesAlternatives: includesAlternatives,
+                    dictionaryPrefetch: dictionaryPrefetch
+                )
+                return includesAlternatives ? routed : routed?.primaryOnly
+            }
+            return (Task.isCancelled ? nil : result, false)
+        } catch {
+            return (nil, !Task.isCancelled)
         }
-        return Task.isCancelled ? nil : result
     }
 
     private static func presentation(

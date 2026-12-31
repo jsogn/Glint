@@ -9,6 +9,7 @@ public final class HUDController {
         static let leave = 0.06
         static let textTransition = 0.06
         static let staleOpacity = 0.3
+        static let entryWatchdog: Int64 = 250
     }
 
     private let panel: NSPanel
@@ -33,6 +34,8 @@ public final class HUDController {
     private var contentPresentationPending = false
     private var entryAnimationIsActive = false
     private var entryAnimationGeneration = 0
+    private var entryAnimationWatchdogTask: Task<Void, Never>?
+    private var entryTargetFrame: NSRect?
     private var transitionGeneration = 0
 
     private static var animationsAreSuppressed: Bool {
@@ -249,6 +252,7 @@ public final class HUDController {
         _ layout: HUDPresentationLayout
     ) {
         scheduler.cancelStaleDimming()
+        cancelEntryAnimation()
         inputProtectionHidden = true
         contentPresentationPending = false
         pendingLayoutRequest = nil
@@ -318,6 +322,8 @@ public final class HUDController {
         entryAnimationGeneration &+= 1
         let generation = entryAnimationGeneration
         entryAnimationIsActive = true
+        entryTargetFrame = layout.targetFrame
+        scheduleEntryAnimationWatchdog(generation: generation)
         NSAnimationContext.runAnimationGroup { context in
             context.duration = Timing.enter
             context.timingFunction = CAMediaTimingFunction(name: .easeOut)
@@ -338,7 +344,13 @@ public final class HUDController {
             return
         }
         entryAnimationIsActive = false
+        entryAnimationWatchdogTask?.cancel()
+        entryAnimationWatchdogTask = nil
         panel.alphaValue = 1
+        if let entryTargetFrame, panel.frame != entryTargetFrame {
+            panel.setFrame(entryTargetFrame, display: false)
+        }
+        entryTargetFrame = nil
         if let pendingLayoutRequest {
             self.pendingLayoutRequest = nil
             applyLayoutOnly(pendingLayoutRequest)
@@ -428,8 +440,7 @@ public final class HUDController {
         pendingLayoutRequest = nil
         inputProtectionHidden = false
         contentPresentationPending = false
-        entryAnimationGeneration &+= 1
-        entryAnimationIsActive = false
+        cancelEntryAnimation()
         transitionGeneration &+= 1
         let generation = transitionGeneration
         guard panel.isVisible else {
@@ -478,7 +489,36 @@ public final class HUDController {
         pendingLayoutRequest = nil
         inputProtectionHidden = false
         contentPresentationPending = false
+        entryTargetFrame = nil
         geometryResolver.reset()
+    }
+
+    private func scheduleEntryAnimationWatchdog(generation: Int) {
+        entryAnimationWatchdogTask?.cancel()
+        entryAnimationWatchdogTask = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(
+                    for: .milliseconds(Timing.entryWatchdog)
+                )
+            } catch {
+                return
+            }
+            guard let self,
+                self.entryAnimationGeneration == generation,
+                self.entryAnimationIsActive
+            else {
+                return
+            }
+            self.finishEntryAnimation(generation: generation)
+        }
+    }
+
+    private func cancelEntryAnimation() {
+        entryAnimationGeneration &+= 1
+        entryAnimationIsActive = false
+        entryAnimationWatchdogTask?.cancel()
+        entryAnimationWatchdogTask = nil
+        entryTargetFrame = nil
     }
 
     private func applyContent(

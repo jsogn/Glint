@@ -11,6 +11,8 @@ extension MonitoringController {
         lastReportedInputMethod = nil
         translationAttempts = 0
         cancelledTranslationAttempts = 0
+        translationFailureCount = 0
+        translationRetryNotBefore = nil
         monitoringLogger.info("monitor start requested")
         task = Task { [weak self] in
             await self?.run()
